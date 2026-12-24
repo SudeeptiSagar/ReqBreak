@@ -8,7 +8,7 @@ from pathlib import Path
 
 import requests
 
-from .candidates import PILOT_SIZE, build_candidates, fingerprint, page_texts
+from .candidates import LABELLED_SIZE, PILOT_SIZE, build_candidates, fingerprint, page_texts
 from .checks import exact_quote, problem_with
 from .model import OLLAMA_URL, ModelError, clean, suggest
 
@@ -91,6 +91,7 @@ def main(default_model, default_out):
     parser.add_argument("--start-at", type=int, default=1, help="first position")
     parser.add_argument("--limit", type=int, help="how many candidates")
     parser.add_argument("--pilot", action="store_true", help=f"only the last {PILOT_SIZE} candidates")
+    parser.add_argument("--subset", choices=["tuning", "reported"], help="odd or even labelled positions")
     args = parser.parse_args()
 
     stop = None if args.stop == "never" else next_time(args.stop)
@@ -101,6 +102,8 @@ def main(default_model, default_out):
             "candidates": len(candidates), "fingerprint": fingerprint(candidates), "pdf_problems": problems}
     if args.pilot:
         todo = candidates[-PILOT_SIZE:]
+    elif args.subset:
+        todo = candidates[0 if args.subset == "tuning" else 1:LABELLED_SIZE:2]
     else:
         todo = candidates[args.start_at - 1:-PILOT_SIZE]
         todo = todo[:args.limit] if args.limit else todo
