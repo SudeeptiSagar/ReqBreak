@@ -11,7 +11,7 @@ def number_text(value) -> str:
     """Validate a finite decimal number and return it as text. Refuses floats."""
     if isinstance(value, (bool, float)):
         raise ValueError("numbers must be text, for example \"5.1\"")
-    text = str(value).strip().replace(",", "")
+    text = str(value).strip().replace(",", "").removeprefix("+")
     try:
         number = Decimal(text)
     except InvalidOperation:

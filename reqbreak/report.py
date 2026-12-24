@@ -1,0 +1,68 @@
+"""Markdown report. It prints results the engine worked out and never calculates."""
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Optional
+
+from .schema import Project
+
+STATUS = {"ok": "OK", "break": "BREAKS", "incomplete": "Incomplete", "error": "Error"}
+
+
+@dataclass(frozen=True)
+class ResultRow:
+    """One budget result, as text exactly as shown on screen."""
+    budget_id: str
+    status: str  # ok, break, incomplete or error
+    total: Optional[str] = None
+    limit: Optional[str] = None
+    margin: Optional[str] = None
+    message: str = ""
+
+
+def _cell(text):
+    return " ".join(str(text).split()).replace("\\", "\\\\").replace("|", "\\|").replace("<", "&lt;")
+
+
+def _table(headers, rows):
+    lines = ["| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
+    lines += ["| " + " | ".join(_cell(c) for c in row) + " |" for row in rows]
+    return "\n".join(lines) if rows else "None."
+
+
+def _source(item):
+    if item.source == "pdf":
+        return f"{item.doc}, page {item.page}"
+    return "added by hand" if item.source == "manual" else "CSV import"
+
+
+def _results(project, results):
+    names = {b.id: b.name for b in project.budgets}
+    return _table(["Budget", "Result", "Total", "Limit", "Margin", "Note"], [
+        [names.get(r.budget_id, r.budget_id), STATUS.get(r.status, r.status), r.total or "-", r.limit or "-",
+         r.margin or "-", r.message] for r in results])
+
+
+def markdown_report(project: Project, results, what_if_results=None, title="ReqBreak report", now=None):
+    """results: saved values. what_if_results: after the project's what-if changes."""
+    items = {i.id: i for i in project.items}
+    when = (now or datetime.now()).strftime("%d %b %Y, %H:%M")
+    parts = [f"# {_cell(title)}", f"Made on {when}. Only accepted items and confirmed budgets are used.",
+             "## Results with saved values", _results(project, results)]
+    if project.what_if:
+        parts += ["## What-if changes", _table(["Item", "Name", "Saved", "Changed to"], [
+            [w.req_id, items[w.req_id].name if w.req_id in items else "?",
+             f"{items[w.req_id].value} {items[w.req_id].unit}" if w.req_id in items else "?",
+             f"{w.new_value} {w.unit}"] for w in project.what_if])]
+        if what_if_results is not None:
+            parts += ["## Results after the changes", _results(project, what_if_results)]
+    used = list(dict.fromkeys(i for b in project.budgets for i in [*b.terms, b.limit]))
+    parts += ["## Budgets", _table(["Budget", "Terms", "Limit", "Confirmed"], [
+        [b.name, " + ".join(b.terms), b.limit, "yes" if b.confirmed else "no"] for b in project.budgets])]
+    parts += ["## Sources", _table(["Item", "Name", "Rule", "First written as", "Status", "Source", "Quote"], [
+        [i.id, i.name, f"{i.op} {i.value} {i.unit}", f"{i.original_value} {i.original_unit}", i.status,
+         _source(i), i.quote or "-"] for i in (items[k] for k in used if k in items)])]
+    rest = [i for i in project.items if i.status == "accepted" and i.id not in used]
+    if rest:
+        parts += ["## Accepted but not in a budget", _table(["Item", "Name", "Rule", "Source"], [
+            [i.id, i.name, f"{i.op} {i.value} {i.unit}", _source(i)] for i in rest])]
+    return "\n\n".join(parts) + "\n"
