@@ -55,7 +55,21 @@ TARGET: Storage temperature is -10 to 40 \u00b0C.
 TARGET: Section 3.2 was revised on 5 May 2004.
 {"items":[]}"""
 
-PROMPTS = {"v1": _RULES, "v2": _RULES + _EXAMPLES}
+_V3 = _RULES.replace("Never calculate,", """Table rows, stated figures and short fragments count too. A person reviews every item, so include it when unsure.
+Never calculate,""") + """
+
+Examples:
+TARGET: Section 3.2 was revised on 5 May 2004.
+{"items":[]}
+TARGET: Storage temperature is -10 to 40 \u00b0C.
+{"items":[{"quote":"Storage temperature is -10 to 40 \u00b0C","name":"storage temperature","op":">=","value":"-10","unit":"\u00b0C"},{"quote":"Storage temperature is -10 to 40 \u00b0C","name":"storage temperature","op":"<=","value":"40","unit":"\u00b0C"}]}
+TARGET: Backup link 64 kbps M O O
+{"items":[{"quote":"Backup link 64 kbps","name":"backup link rate","op":"==","value":"64","unit":"kbps"}]}
+TARGET: The pump runs at 24 V and shall start within 1.5 seconds.
+{"items":[{"quote":"The pump runs at 24 V","name":"pump supply voltage","op":"==","value":"24","unit":"V"},{"quote":"shall start within 1.5 seconds","name":"pump start time","op":"<=","value":"1.5","unit":"seconds"}]}"""
+
+# v2 skipped many real items on candidates 101-400, so it is kept only for comparison.
+PROMPTS = {"v1": _RULES, "v2": _RULES + _EXAMPLES, "v3": _V3}
 
 
 class ModelError(Exception):

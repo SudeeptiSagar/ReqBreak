@@ -78,7 +78,7 @@ def test_run_restarts_skips_failures_and_partial_lines(tmp_path, monkeypatch):
     ("milliseconds", "ms"), ("msec", "ms"), ("Seconds", "s"), ("hrs", "h"), ("%", "%"), ("percent", "%"),
     ("\u00b0C", "\u00b0C"), ("\u00b0 C", "\u00b0C"), ("degrees Celsius", "\u00b0C"), ("KB", "kB"), ("MB", "MB"),
     ("Mb", "Mbit"), ("kW", "kW"), ("mW", "mW"), ("MW", "MW"), ("mA", "mA"), ("days", "d"), ("fps", "fps"),
-    ("inches", "in"), ("Hz", "Hz"), ("kg", "kg"), ("V", "V"), ("m/s", "m/s"),
+    ("inches", "in"), ("Hz", "Hz"), ("kg", "kg"), ("V", "V"), ("m/s", "m/s"), ("years", "year"), ("a", "year"), ("months", "month"),
 ])
 def test_units_become_standard(written, standard):
     assert standard_unit(written) == standard

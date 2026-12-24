@@ -22,7 +22,7 @@ _EXACT = {"Kb": "kilobit", "kb": "kilobit", "Mb": "megabit", "Gb": "gigabit"}
 # Units pint cannot convert, or gets wrong (it reads fps as feet per second).
 _OWN = {"fps": "fps", "dpi": "dpi", "pixel": "pixel", "pixels": "pixel", "db": "dB", "dbm": "dBm"}
 _SHORT = {"percent": "%", "degree_Celsius": "\u00b0C", "degree_Fahrenheit": "\u00b0F", "degree": "deg",
-          "hour": "h", "revolutions_per_minute": "rpm"}
+          "hour": "h", "year": "year", "month": "month", "revolutions_per_minute": "rpm"}
 
 
 @lru_cache(maxsize=512)
