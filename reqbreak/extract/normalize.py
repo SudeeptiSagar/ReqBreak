@@ -4,6 +4,8 @@ from functools import lru_cache
 
 import pint
 
+from .candidates import UNITS
+
 _ureg = pint.UnitRegistry()
 
 # Spellings pint does not know, or reads as something else (C is coulomb, F is farad).
@@ -14,7 +16,7 @@ _ALIASES = {
     "degrees celsius": "degC", "degree celsius": "degC",
     "degrees fahrenheit": "degF", "degree fahrenheit": "degF",
     "kb": "kilobyte", "mb": "megabyte", "gb": "gigabyte", "tb": "terabyte",
-    "kbps": "kilobit/second", "mbps": "megabit/second", "gbps": "gigabit/second",
+    "bps": "bit/second", "kbps": "kilobit/second", "mbps": "megabit/second", "gbps": "gigabit/second",
     "lbs": "pound", "lb": "pound",
 }
 # Read case-sensitively first: Mb is megabit, MB is megabyte.
@@ -25,22 +27,38 @@ _SHORT = {"percent": "%", "degree_Celsius": "\u00b0C", "degree_Fahrenheit": "\u0
           "hour": "h", "year": "year", "month": "month", "revolutions_per_minute": "rpm"}
 
 
+# Pint reads ordinary words as units ("units" becomes micro-nits), so every part must be one we know.
+_KNOWN = re.compile(rf"(?:{UNITS}|%|[KkMG]b(?:it)?|[KkMG]bit|nm|a|deg|deg[CF]|yr|d|B|bps)(?:\^?[23])?")
+
+
+# Full words mean the same in any capitals. Pint would read "Min" as mega-inches.
+_WORD = re.compile(re.match(r"\(\?i:.*?\)(?=\|ms)", UNITS)[0])
+
+
+def _part(text):
+    if text in _EXACT:
+        return _EXACT[text]
+    return _ALIASES.get(text.lower()) or (text.lower() if _WORD.fullmatch(text) else text)
+
+
 @lru_cache(maxsize=512)
 def standard_unit(written):
     """Standard short form of a unit. Raises ValueError if it is not known."""
     text = re.sub(r"\s+", " ", written.replace("\u03bc", "\u00b5")).strip()
-    text = re.sub(r"\u00b0 ", "\u00b0", text)
+    text = re.sub(r"([\u00b0\u00b5]) ", r"\1", text)
+    text = re.sub(r"\(e?s\)$|(?<=[A-Za-z])\.$", "", text)  # "hour(s)", "min."
     if not text:
         raise ValueError("no unit")
     if text.lower() in _OWN:
         return _OWN[text.lower()]
-    name = _EXACT.get(text) or _ALIASES.get(text.lower(), text)
-    for attempt in (name, name.lower()):
-        try:
-            unit = _ureg.Unit(attempt)
-        except Exception:
-            continue
-        if str(unit) == "dimensionless":
-            break
+    parts = re.split(r"\s*(?:/|\bper\b|\*|\u00b7)\s*", text)
+    if not all(_KNOWN.fullmatch(p) for p in parts):
+        raise ValueError(f"unknown unit: {written!r}")
+    name = "/".join(_part(p) for p in parts) if "*" not in text and "\u00b7" not in text else text
+    try:
+        unit = _ureg.Unit(name)
+    except Exception:
+        raise ValueError(f"unknown unit: {written!r}") from None
+    if str(unit) != "dimensionless":
         return _SHORT.get(str(unit), f"{unit:~C}".replace("**", "^"))
     raise ValueError(f"unknown unit: {written!r}")

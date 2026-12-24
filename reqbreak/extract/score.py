@@ -26,6 +26,18 @@ def merge_labels(first, checked):
     return {int(p): lines for source in (first, checked) for p, lines in source.items()}
 
 
+def item_keys(items):
+    """Read units again from the original text, so runs made with older unit rules score fairly.
+
+    Items today's checks would drop are left out.
+    """
+    for item in items:
+        try:
+            yield key(item["op"], item["value"], item.get("original_unit", item["unit"]))
+        except ValueError:
+            pass
+
+
 def score(labels, results, positions):
     """labels: {position: [lines]}. results: rows from results.jsonl."""
     by_position = {r["position"]: r for r in results}
@@ -36,7 +48,7 @@ def score(labels, results, positions):
             continue
         used += 1
         expected = Counter(parse_label(line) for line in labels[p])
-        actual = Counter(key(i["op"], i["value"], i["unit"]) for i in by_position[p]["items"])
+        actual = Counter(item_keys(by_position[p]["items"]))
         right += sum((expected & actual).values())
         found += sum(actual.values())
         wanted += sum(expected.values())

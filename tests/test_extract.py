@@ -78,15 +78,25 @@ def test_run_restarts_skips_failures_and_partial_lines(tmp_path, monkeypatch):
     ("milliseconds", "ms"), ("msec", "ms"), ("Seconds", "s"), ("hrs", "h"), ("%", "%"), ("percent", "%"),
     ("\u00b0C", "\u00b0C"), ("\u00b0 C", "\u00b0C"), ("degrees Celsius", "\u00b0C"), ("KB", "kB"), ("MB", "MB"),
     ("Mb", "Mbit"), ("kW", "kW"), ("mW", "mW"), ("MW", "MW"), ("mA", "mA"), ("days", "d"), ("fps", "fps"),
+    ("hour(s)", "h"), ("min.", "min"), ("\u00b5 m", "\u00b5m"), ("bytes", "B"), ("bps", "bit/s"), ("Day", "d"),
+    ("Terabytes per day", "TB/d"), ("Min / day", "min/d"), ("Min", "min"), ("HOURS", "h"), ("Feet", "ft"),
+    ("MB/sec", "MB/s"), ("Mbps", "Mbit/s"), ("mbps", "Mbit/s"),
     ("inches", "in"), ("Hz", "Hz"), ("kg", "kg"), ("V", "V"), ("m/s", "m/s"), ("years", "year"), ("a", "year"), ("months", "month"),
 ])
 def test_units_become_standard(written, standard):
     assert standard_unit(written) == standard
 
 
-def test_unknown_unit_is_refused():
+@pytest.mark.parametrize("word", ["users", "units", "clocks", "pages", "people", "cents", "pt", "$", "", "per",
+                                  "items/day", "hours a day"])
+def test_unknown_unit_is_refused(word):
     with pytest.raises(ValueError):
-        standard_unit("users")
+        standard_unit(word)
+
+
+@pytest.mark.parametrize("written", ["MB/s", "MB per day", "kg/m^3", "m/s^2", "kbit/s", "TB/d", "\u00b0C", "%", "year"])
+def test_standard_and_compound_units_pass(written):
+    assert standard_unit(standard_unit(written)) == standard_unit(written)
 
 
 def test_every_filter_unit_is_known():

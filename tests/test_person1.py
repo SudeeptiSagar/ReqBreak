@@ -44,7 +44,8 @@ def test_clear_errors(monkeypatch):
 
 def test_scoring():
     results = [{"position": 1, "seconds": 1, "items": [{"op": "<=", "value": "5.0", "unit": "ms"},
-                                                       {"op": "==", "value": "2", "unit": "s"}]},
+                                                       {"op": "==", "value": "2", "unit": "h*s", "original_unit": "hour(s)"},
+                                                       {"op": "==", "value": "7", "unit": "\u00b5nit", "original_unit": "units"}]},
                {"position": 3, "seconds": 3, "items": []}]
     labels = merge_labels({"1": ["<= 9 ms"], "3": ["> 1 kg"]}, {"1": ["<= 5 milliseconds"]})
     out = score(labels, results, range(1, 101, 2))
