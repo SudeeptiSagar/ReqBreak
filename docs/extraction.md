@@ -23,17 +23,17 @@ Useful options: `--pilot`, `--limit 200`, `--prompt v2`, `--stop 07:45`, `--subs
 
 ```python
 from reqbreak.extract.pdf import ExtractionError, suggest_from_pdf
-from reqbreak.report import ResultRow, markdown_report
+from reqbreak.report import project_report, result_row
 from reqbreak.sample import load_sample
 
 items, log = suggest_from_pdf(uploaded.getvalue(), uploaded.name, first_id=next_number, progress=show)
 project = load_sample()                       # reads samples/demo.json
-text = markdown_report(project, results, what_if_results)
+text = project_report(project)                # runs the engine; Markdown for st.download_button
 ```
 
 - `ExtractionError` messages are safe to show on screen. Manual entry still works when it is raised.
 - `log` lists dropped suggestions and why.
-- `results` is a list of `ResultRow(budget_id, status, total, limit, margin, message)`. Pass the same text the screen shows. `status` is `ok`, `break`, `incomplete` or `error`. The report never calculates.
+- `result_row(change.after)` gives the total, limit, margin and message as text. Show these on screen, so the report always matches it.
 - `reqbreak.extract.normalize.standard_unit("milliseconds")` gives `"ms"`. Use it for typed units too, so manual and PDF items match.
 
 ## Labelling (09:00)

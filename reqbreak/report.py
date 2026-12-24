@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
 
+from .engine import evaluate
+from .engine.units import show
 from .schema import Project
 
 STATUS = {"ok": "OK", "break": "BREAKS", "incomplete": "Incomplete", "error": "Error"}
@@ -17,6 +19,21 @@ class ResultRow:
     limit: Optional[str] = None
     margin: Optional[str] = None
     message: str = ""
+
+
+def result_row(result):
+    """Turn one engine result into report text. Use the same function for the screen."""
+    if result.total is None:
+        return ResultRow(result.budget_id, result.status, message=result.message)
+    return ResultRow(result.budget_id, result.status, f"{show(result.total)} {result.unit}",
+                     result.calculation.rpartition("limit ")[2], f"{show(result.margin)} {result.unit}", result.message)
+
+
+def project_report(project: Project, title="ReqBreak report", now=None):
+    """Run the engine and write the report, so it always matches the saved project."""
+    changes = evaluate(project)
+    after = [result_row(c.after) for c in changes] if project.what_if else None
+    return markdown_report(project, [result_row(c.before) for c in changes], after, title, now)
 
 
 def _cell(text):

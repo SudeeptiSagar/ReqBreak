@@ -4,7 +4,7 @@ import pytest
 
 from reqbreak.extract import pdf
 from reqbreak.extract.score import merge_labels, parse_label, score
-from reqbreak.report import ResultRow, markdown_report
+from reqbreak.report import ResultRow, markdown_report, project_report
 from reqbreak.sample import load_sample
 from reqbreak.schema import Project
 
@@ -76,3 +76,12 @@ def test_missing_sample_is_clear(tmp_path, monkeypatch):
         load_sample()
     (tmp_path / "demo.json").write_text(project().model_dump_json(), encoding="utf-8")
     assert load_sample() == project()
+
+
+def test_report_on_the_real_sample():
+    sample = load_sample()
+    assert "| end-to-end response | OK | 19 ms | &lt;= 20 ms | 1 ms | 1 ms to spare |" in project_report(sample)
+    sample.what_if = [dict(req_id="REQ-001", new_value="7", unit="ms")]
+    text = project_report(Project.model_validate(sample.model_dump()))
+    assert "| end-to-end response | BREAKS | 21 ms | &lt;= 20 ms | -1 ms | over by 1 ms |" in text
+    assert "demo.pdf, page 2" in text and "The sensor shall respond within 5 ms." in text

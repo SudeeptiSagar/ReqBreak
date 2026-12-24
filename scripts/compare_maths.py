@@ -1,4 +1,4 @@
-"""Ask the model to do the budget maths itself, on 50 budgets with known answers.
+"""ReqBreak against the model doing the maths itself, on 50 budgets with known answers.
 
     python scripts/compare_maths.py --out runs/maths-8b.json
 
@@ -10,6 +10,7 @@ import random
 import re
 import sys
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 
 import requests
@@ -17,7 +18,9 @@ import requests
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from reqbreak.engine import evaluate  # noqa: E402
 from reqbreak.extract.model import OLLAMA_URL  # noqa: E402
+from reqbreak.schema import Project  # noqa: E402
 
 SIZE = {"us": 1, "ms": 1000, "s": 1_000_000}
 FORMAT = {"type": "object", "properties": {
@@ -62,6 +65,19 @@ def ask(case, model):
     return json.loads(reply.json()["message"]["content"])
 
 
+def engine_right(case):
+    def item(name, value, unit, op):
+        return {"id": name, "name": name, "kind": "limit", "op": op, "value": value, "unit": unit,
+                "source": "manual", "original_value": value, "original_unit": unit, "status": "accepted"}
+    terms = [item(f"T{i}", v, u, "<=") for i, (v, u) in enumerate(case["terms"])]
+    result = evaluate(Project.model_validate({
+        "items": [*terms, item("L", *case["limit"], case["op"])],
+        "budgets": [{"id": "B", "name": "b", "terms": [t["id"] for t in terms], "limit": "L",
+                     "confirmed": True}]}))[0].before
+    return (result.total == Fraction(case["total_ms"]) and result.margin == Fraction(case["margin_ms"])
+            and (result.status == "break") is case["breaks"])
+
+
 def same(answer, expected):
     match = re.search(r"-?\d[\d,]*(?:\.\d+)?", str(answer).replace("\u2212", "-"))
     return bool(match) and Decimal(match[0].replace(",", "")) == Decimal(expected)
@@ -81,10 +97,11 @@ def main():
                    "verdict": answer["breaks"] is case["breaks"], "answer": answer}
         except (requests.RequestException, ValueError, KeyError) as error:
             row = {"total": False, "margin": False, "verdict": False, "error": str(error)}
-        rows.append({**case, **row})
+        rows.append({**case, **row, "reqbreak": engine_right(case)})
     summary = {"model": args.model, "cases": len(rows), **{f"{k}_right": sum(r[k] for r in rows)
                for k in ("total", "margin", "verdict")},
                "all_right": sum(r["total"] and r["margin"] and r["verdict"] for r in rows),
+               "reqbreak_all_right": sum(r["reqbreak"] for r in rows),
                "errors": sum("error" in r for r in rows)}
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps({"summary": summary, "rows": rows}, indent=1), encoding="utf-8")
