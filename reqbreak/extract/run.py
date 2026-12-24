@@ -9,7 +9,7 @@ from pathlib import Path
 import requests
 
 from .candidates import PILOT_SIZE, build_candidates, fingerprint, page_texts
-from .checks import problem_with
+from .checks import exact_quote, problem_with
 from .model import OLLAMA_URL, ModelError, clean, suggest
 
 
@@ -52,7 +52,7 @@ def process(candidate, page_text, model, prompt, num_ctx):
     for raw in suggest(candidate.sentence, candidate.before, candidate.after, model, prompt, num_ctx):
         try:
             problem = problem_with(raw, page_text, candidate.sentence)
-            item = None if problem else clean(raw)
+            item = None if problem else clean({**raw, "quote": exact_quote(raw["quote"], candidate.sentence)})
         except (KeyError, ValueError) as error:
             problem = f"bad item: {error}"
         if problem:

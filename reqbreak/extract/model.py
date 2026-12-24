@@ -32,11 +32,13 @@ Return one item for every number in TARGET that has a physical or digital unit a
 
 - quote: copy the exact words from TARGET that contain the number and its unit. Never change them.
 - name: 2 to 6 words saying what is measured, such as "sensor response time".
-- value: the number exactly as written, digits only, no unit.
+- value: the whole number exactly as written, without the unit. Keep decimals and minus signs: 2.5, 0.5, -20.
 - unit: the unit exactly as written in TARGET.
 - op: "<=" for within, at most, maximum, up to, no more than, shall not exceed.
       "<" for less than, under, below. ">=" for at least, minimum, no less than.
       ">" for more than, greater than, above, exceeds. "==" when it simply states a value.
+
+For a range such as "5 to 8 seconds", return two items: ">=" with the lower number and "<=" with the upper number.
 
 Skip dates, version numbers, section numbers, page numbers and requirement IDs.
 Never calculate, convert or guess. If nothing fits, return {"items": []}."""
@@ -48,6 +50,8 @@ TARGET: The sensor shall respond within 5 ms.
 {"items":[{"quote":"The sensor shall respond within 5 ms","name":"sensor response time","op":"<=","value":"5","unit":"ms"}]}
 TARGET: The pump runs at 24 V and shall draw less than 1.5 A.
 {"items":[{"quote":"The pump runs at 24 V","name":"pump supply voltage","op":"==","value":"24","unit":"V"},{"quote":"shall draw less than 1.5 A","name":"pump current draw","op":"<","value":"1.5","unit":"A"}]}
+TARGET: Storage temperature is -10 to 40 \u00b0C.
+{"items":[{"quote":"Storage temperature is -10 to 40 \u00b0C","name":"storage temperature","op":">=","value":"-10","unit":"\u00b0C"},{"quote":"Storage temperature is -10 to 40 \u00b0C","name":"storage temperature","op":"<=","value":"40","unit":"\u00b0C"}]}
 TARGET: Section 3.2 was revised on 5 May 2004.
 {"items":[]}"""
 

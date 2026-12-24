@@ -4,7 +4,7 @@ import pytest
 
 from reqbreak.extract import run
 from reqbreak.extract.candidates import Candidate, QUANTITY, find_candidates
-from reqbreak.extract.checks import has_number, has_unit, problem_with
+from reqbreak.extract.checks import exact_quote, has_number, has_unit, problem_with
 from reqbreak.extract.model import clean
 from reqbreak.extract.normalize import standard_unit
 
@@ -100,3 +100,16 @@ def test_clean_keeps_original_text():
                   "unit": "milliseconds"})
     assert (item["value"], item["unit"], item["kind"]) == ("1000", "ms", "limit")
     assert (item["original_value"], item["original_unit"]) == ("1,000", "milliseconds")
+
+
+def test_lost_minus_sign_is_caught():
+    text = "from -20\u00b0C to +55\u00b0C"
+    assert has_number("-20", text) and has_number("55", text) and has_number("+55", text)
+    assert not has_number("20", text)
+    assert not has_number("20", "\u221220 C") and has_number("8", "within 5-8 seconds")
+
+
+def test_quote_is_copied_from_the_source():
+    source = "At a  minimum of\nevery 60 seconds, the system"
+    assert exact_quote("at a minimum of every 60 seconds", source) == "At a  minimum of\nevery 60 seconds"
+    assert exact_quote("every 61 seconds", source) is None and exact_quote(" ", source) is None
