@@ -7,7 +7,6 @@ The expected answer is worked out here in whole microseconds, without the engine
 import argparse
 import json
 import random
-import re
 import sys
 from decimal import Decimal
 from fractions import Fraction
@@ -80,8 +79,10 @@ def engine_right(case):
 
 
 def same(answer, expected):
-    match = re.search(r"-?\d[\d,]*(?:\.\d+)?", str(answer).replace("\u2212", "-"))
-    return bool(match) and Decimal(match[0].replace(",", "")) == Decimal(expected)
+    try:
+        return Decimal(answer) == Decimal(expected)
+    except (TypeError, ValueError, ArithmeticError):
+        return False
 
 
 def main():
