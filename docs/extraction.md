@@ -40,3 +40,12 @@ text = project_report(project)                # runs the engine; Markdown for st
 
 - `streamlit run scripts/label_app.py`, then commit your file in `labels/`.
 - `python scripts/score.py runs/gpu --split tuning`
+
+## CSV budgets (optional)
+
+```python
+from reqbreak.csv_import import import_budgets
+items, budgets = import_budgets(uploaded.getvalue(), first_item=next_item, first_budget=next_budget)
+```
+
+Columns: `budget, role, name, op, value, unit`, where `role` is `term` or `limit`. Items arrive as `suggested` and budgets as not confirmed. A `ValueError` message is safe to show on screen.
