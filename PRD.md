@@ -12,59 +12,85 @@ Change one requirement and see what breaks, by how much, with the calculation an
 
 1. Upload a PDF.
 2. A local model suggests values, limits and units, each with its page and exact quote.
-3. The user accepts, edits or rejects each one.
+3. The user accepts, edits or rejects each one, and can add missing ones by hand.
 4. The user confirms a budget, such as `sensor + processing + actuator <= response limit`.
 5. The user changes sensor from 5 ms to 7 ms.
 6. ReqBreak shows: total 21 ms, limit 20 ms, **over by 1 ms**, with sources.
-7. The user downloads a report.
+7. The dependency graph shows the broken budget and its limit in red.
+8. The user downloads a report and saves the project.
 
 **Main rule:** the model only suggests. A person confirms. Plain code does all the maths.
+
+**Two ways to run it:**
+
+- **Full app, on your own laptop:** everything, including PDF upload and the local model. Files never leave the machine.
+- **Online demo:** sample data only, with no PDF upload and no model. It lets anyone try budgets, what-if, the graph and the report in a browser.
 
 ## 2. Scope
 
 | Must have | Only if done by 17:00 | Not in this version |
 |---|---|---|
-| PDFs with selectable text | CSV budget import | Scanned PDFs, Word, Jira |
-| Value, limit, unit, page and quote extraction | Simple graph view | Automatic formula approval |
-| Accept / edit / reject screen | Suggested budgets | Solver-based conflicts |
-| Sum budgets and single limits | ReqLens comparison | Version compare |
-| What-if changes and margin | | Accounts, hosting, chatbot |
-| Markdown report | | Fine-tuning |
+| PDFs with selectable text | CSV budget import | Scanned PDFs, Word, Excel, Jira |
+| Value, limit, unit, page and quote extraction | Suggested budgets | Automatic formula approval |
+| Accept / edit / reject screen | ReqLens comparison | Solver-based conflicts |
+| Manual entry | | Version compare |
+| Sum budgets and single limits | | Suggested fixes, linked tests |
+| What-if changes and margin | | Duplicate and vague-wording checks |
+| Dependency graph, broken items in red | | Accounts, chatbot |
+| Save and reopen a project | | Uploads or a model in the online demo |
+| "Load sample" button | | Fine-tuning |
+| Markdown report | | |
 | Measured results in the README | | |
+| Online demo with sample data (first to drop if late) | | |
 
 ## 3. Who does what
 
 | | Person 1: 8 GB GPU | Person 2: no GPU, 16 GB RAM |
 |---|---|---|
-| Owns | PDF reading, extraction, model prompts | Engine, units, UI, report |
-| Files | `reqbreak/extract/`, `scripts/overnight_gpu.py` | `reqbreak/engine/`, `app.py`, `scripts/overnight_cpu.py` |
+| Owns | PDF reading, extraction, model prompts, "Load sample", online demo | Engine, units, UI, manual entry, graph, save / reopen, report, sample files |
+| Files | `reqbreak/extract/`, `reqbreak/sample.py`, `scripts/overnight_gpu.py` | `reqbreak/engine/`, `reqbreak/graph.py`, `app.py`, `samples/`, `scripts/overnight_cpu.py` |
 | Overnight | Large extraction run, `qwen3:8b` | Engine stress test, then small-model CPU run, `qwen3:4b` |
 | Branch | `p1-extract` | `p2-engine` |
 
 `reqbreak/schema.py` is shared. Agree on it first, and change it only when both say yes. The only thing the overnight jobs share is Person 1's small candidate filter file. Person 2's Stage A can start without it.
 
+**Sample files, made by Person 2 tonight:**
+
+- `samples/demo.pdf`: 1 to 3 pages we write ourselves, with selectable text, containing the 5 + 8 + 6 <= 20 ms example.
+- `samples/demo.json`: the same example as a saved project, with items accepted and the budget confirmed.
+
 ## 4. Shared data format
 
 Freeze this by **23:50**. Both sides build against it.
+
+**Requirement item**
 
 ```json
 {
   "id": "REQ-001",
   "name": "sensor latency",
-  "kind": "value",
-  "op": "==",
-  "value": 5,
+  "kind": "limit",
+  "op": "<=",
+  "value": "5",
   "unit": "ms",
+  "source": "pdf",
   "doc": "demo.pdf",
   "page": 3,
-  "quote": "The sensor shall respond in 5 ms.",
+  "quote": "The sensor shall respond within 5 ms.",
+  "original_value": "5",
+  "original_unit": "ms",
   "status": "suggested"
 }
 ```
 
-- `kind`: `value` or `limit`
-- `op`: `==`, `<=` or `>=`
-- `status`: `suggested`, `accepted` or `rejected`
+- `kind`: `value` (a stated number) or `limit` (a bound). A `value` always uses `==`. A `limit` uses one of the other operators.
+- `op`: `==`, `<`, `<=`, `>` or `>=`. "Less than" is `<`. "Within", "at most" and "no more than" are `<=`.
+- `value`: always text, so `"5.1"` never becomes a raw float.
+- `source`: `pdf`, `manual` or `csv`. Only `pdf` items need `doc`, `page` and `quote`. For other sources these are `null`.
+- `original_value`, `original_unit`: what was first extracted or typed. Edits change `value` and `unit`, never these.
+- `status`: `suggested`, `accepted` or `rejected`. Manual items start as `accepted`, because a person typed them.
+
+**Budget**
 
 ```json
 {
@@ -76,40 +102,68 @@ Freeze this by **23:50**. Both sides build against it.
 }
 ```
 
+A single limit check is a budget with one term.
+
+**What-if change**
+
+```json
+{"req_id": "REQ-001", "new_value": "7", "unit": "ms"}
+```
+
+**Saved project**
+
+```json
+{"schema_version": 1, "items": [], "budgets": [], "what_if": []}
+```
+
 **Engine rules**
 
-- Use only accepted items and confirmed budgets.
+- Use only accepted items and confirmed budgets. If any term or the limit is not accepted, show the budget as incomplete and give no total.
+- `limit` must point to an item of kind `limit`.
+- Terms can be limits as well as values, because specs often say "sensor shall respond within 5 ms". The total is then the worst case:
+
+| Budget limit | Allowed terms | Margin | Breaks when |
+|---|---|---|---|
+| `<=` | `==`, `<`, `<=` | limit - total | margin < 0 |
+| `<` | `==`, `<`, `<=` | limit - total | margin <= 0 |
+| `>=` | `==`, `>`, `>=` | total - limit | margin < 0 |
+| `>` | `==`, `>`, `>=` | total - limit | margin <= 0 |
+
+- Refuse any other term, with a clear error. When any term is `<`, a `<` budget at margin 0 is technically safe, but we still flag it. That is the cautious answer.
 - Convert units before adding. Refuse mismatched kinds, such as ms + W, with a clear error.
 - Use decimal arithmetic, not raw floats.
-- For a `<=` limit, margin = limit - total. For `>=`, margin = total - limit. A negative margin is a break.
-- What-if never edits the original value.
+- What-if never edits the saved value. It can change a term or the limit.
 
-**Extraction checks, done by code**
+**Extraction checks, done by code on `pdf` items before review**
 
 - The quote must appear on the stated page, ignoring spacing.
-- The number and unit must appear in the quote.
+- `original_value` and `original_unit` must appear in the quote.
 - Anything that fails is dropped and logged.
+- A later edit by the user does not re-run these checks. The screen and report show both the original and the edited value.
 
 ## 5. Timeline
 
 | Time (IST) | Person 1 | Person 2 |
 |---|---|---|
-| **23:20-23:50** | Together: agree on the schema, add collaborator, make branches | Together |
-| 23:50-00:40 | Install Ollama, pull `qwen3:8b`, get PURE, write GPU script | Write engine, tests and CPU script; pull `qwen3:4b` |
-| 00:40-01:00 | 20-candidate pilot; fix failures | 20-case pilot; fix failures |
+| **23:20-23:50** | Together: agree on the schema, add collaborator, make branches, add an MIT `LICENSE` and `.gitignore` | Together. Start model downloads now |
+| 23:50-00:40 | Check Ollama and `qwen3:8b`, get PURE, write GPU script. Send the filter file first | Write engine, tests and CPU script; check `qwen3:4b` |
+| 00:40-01:00 | 20-candidate pilot; fix failures | 20-case pilot; fix failures; make the sample files |
 | **01:00** | **Start the GPU run** | **Start the CPU run** |
 | 01:00-08:00 | Sleep | Sleep |
-| 08:00-09:00 | Check results and failure log | Check results and failures |
+| 08:00-09:00 | Check run summary and failure log | Check run summary and failures |
 | **09:00** | Together: go / no-go (section 7) | Together |
 | 09:00-11:00 | Label 50 candidates, then check 25 of Person 2's | Label 50 candidates, then check 25 of Person 1's |
-| 11:00-14:00 | PDF-to-suggestions function; improve the prompt | Review screen and budget screen |
+| 11:00-14:00 | PDF-to-suggestions function; improve the prompt | Review screen with manual entry, budget screen, save / reopen |
 | 14:00-15:00 | **Merge 1:** PDF to review screen works | **Merge 1** |
-| 15:00-17:00 | Final extraction scores | What-if screen and report |
+| **15:00** | **Behind? Drop the online demo** | **Same check** |
+| 15:00-17:00 | Final extraction scores, "Load sample", online demo | What-if screen, dependency graph, report |
 | 17:00-19:00 | **Merge 2:** full flow on both laptops | **Merge 2** |
 | **19:00** | **Feature freeze** | **Feature freeze** |
-| 19:00-21:30 | Bugs, results table | Bugs, README, screenshots |
+| 19:00-21:30 | Bugs, results table, check the online demo | Bugs, README, screenshots |
 | 21:30-22:30 | Clean install test; record the demo | Clean install test on the no-GPU laptop |
 | 22:30-23:20 | Buffer and final push | Buffer and final push |
+
+If the sample files are not done by 01:00, start the overnight run anyway and make them at 08:00.
 
 ## 6. Overnight runs
 
@@ -117,11 +171,22 @@ Freeze this by **23:50**. Both sides build against it.
 
 - Plug in the charger. Put the laptop on a hard, open surface.
 - Turn off sleep while plugged in, and leave the lid open. Turn it back on tomorrow.
+- Check free disk space first. Ollama stores models on drive C by default.
 - Save each result as soon as it finishes, one JSON line at a time.
 - Restarting must skip finished items.
 - One failed item gets logged and skipped. It must not stop the run.
 - Stop by itself at 07:45.
 - **Do not start the full run until the pilot passes and restart has been tested.**
+
+### Candidate order, same for both
+
+Shuffle all candidates once with a fixed seed. Both runs go through the list from the start.
+
+| Position in the list | Used for |
+|---|---|
+| 1-100 | Labelled set. **Nobody looks at model output for these until labelling is done** |
+| 101 onwards | Go / no-go samples and free inspection |
+| Last 20 | Pilots |
 
 ### Person 1: GPU run
 
@@ -129,10 +194,10 @@ Freeze this by **23:50**. Both sides build against it.
 
 1. Read each page's text. Log PDFs with no selectable text.
 2. Keep only sentences containing a number and a unit. This plain-code filter keeps the job small.
-3. Shuffle with a fixed seed, so a partial run still covers many documents.
+3. Shuffle with the fixed seed, so a partial run still covers many documents.
 4. Send each candidate, plus the sentences on either side, to `qwen3:8b` (5.2 GB download). Use thinking off, temperature 0, JSON-schema output, 4096 context and one request at a time.
 5. Run the extraction checks from section 4.
-6. If time remains, repeat the first 300 candidates with a second prompt for comparison.
+6. If time remains, run 300 candidates from position 101 onwards with a second prompt for comparison.
 
 **Sizing:** `candidates to run = seconds until 07:45 / average pilot seconds x 0.8`
 
@@ -142,9 +207,9 @@ Freeze this by **23:50**. Both sides build against it.
 
 ### Person 2: CPU run
 
-**Stage A: engine stress test.** Generate 10,000 budgets with known answers: mixed units, exact-limit cases, tiny overruns, missing values, incompatible units and what-if changes. The generator must work out the expected answer separately and not call the engine. Save every mismatch with its seed.
+**Stage A: engine stress test.** Generate 10,000 budgets with known answers: mixed units, exact-limit cases for all four limit operators, limits used as terms, refused terms, tiny overruns, missing values, incompatible units and what-if changes. The generator must work out the expected answer separately and not call the engine. Save every mismatch with its seed.
 
-**Stage B: no-GPU extraction.** Use the remaining hours to run `qwen3:4b` (2.5 GB download) on the CPU, using the same candidate rule, seed, prompt and checks as Person 1. This will be slow, so size it with the same formula. It tells us whether ReqBreak is usable without a GPU.
+**Stage B: no-GPU extraction.** Use the remaining hours to run `qwen3:4b` (2.5 GB download) on the CPU, using the same candidate order, prompt and checks as Person 1. This will be slow, so size it with the same formula. It tells us whether ReqBreak is usable without a GPU.
 
 **Output:** `runs/cpu/engine.json`, `results.jsonl`, `errors.jsonl`, `summary.json`
 
@@ -156,52 +221,70 @@ On Person 2's laptop, let Claude Code build the review screen on its own branch,
 
 ## 7. 09:00 go / no-go
 
-Look at 50 random GPU results together.
+Look at 50 random GPU results together, taken only from position 101 onwards.
 
 | What we see | What we do |
 |---|---|
 | Useful values, and some documents have parts that add up to a limit | Continue as planned |
 | Useful values, but almost no linked budgets | Keep PDF extraction; the user builds budgets by hand; demo on our own sample spec |
-| Mostly wrong values | Manual entry and CSV become the main input; PDF extraction is marked experimental |
+| Mostly wrong values | Manual entry becomes the main input, plus CSV if there is time; PDF extraction is marked experimental |
 
-The engine, what-if and report survive in all three cases, so there is always something to ship.
+The engine, what-if, graph and report survive in all three cases, so there is always something to ship.
 
 ## 8. How we measure it
 
-**Labelled set:** 100 candidates from PURE, picked at random *before* looking at model output. Tune the prompt on 50 and report scores on the other 50. If a candidate was used to fix the prompt, it cannot be in the reported 50.
+**Labelled set:** candidates 1-100 from the shuffled PURE list, labelled *before* anyone sees model output for them. Odd positions are for tuning the prompt. Even positions are the reported 50, and are never used to change it.
+
+After the prompt is final, run both models again on the reported 50 and use those scores. If the CPU cannot finish in time, report how many it completed and compare both models on those only.
 
 | Measure | Target |
 |---|---|
 | Engine matches known answers | 100% |
-| Accepted results with a valid page and quote | 100% |
+| Accepted `pdf` items with a valid page and quote | 100% |
 | Extraction precision (value, unit and limit type all correct) | 80% or more |
-| Extraction recall | Report whatever we get |
+| Extraction recall **on filtered candidates** | Report whatever we get |
+| Requirements missed by the filter | Check 5 full pages by hand and report the count |
 | `qwen3:8b` compared with `qwen3:4b` | Report accuracy and seconds per item |
 | ReqBreak compared with asking the model to do the maths itself | Report on 50 generated budgets |
+
+Recall on filtered candidates does not count anything the number filter dropped. Always say so next to the score.
 
 Targets are goals, not results. Publish the real numbers, including bad ones, and state that the test set is small.
 
 ## 9. Done means
 
 - [ ] The 5 + 8 + 6 ms example passes, and 7 ms reports "over by 1 ms"
+- [ ] A total of exactly 20 ms passes `<= 20 ms` and breaks `< 20 ms`
+- [ ] Limits work as budget terms, and wrong-direction terms are refused
 - [ ] Mixed units work, and incompatible units give a clear error
 - [ ] The full flow works from a PDF on both laptops
-- [ ] Every extracted value shows its page and quote
+- [ ] Every item from a PDF shows its page and quote; manual items are marked as manual
 - [ ] Nothing unaccepted reaches the engine
+- [ ] The graph shows requirement -> budget -> limit, and turns red when a what-if breaks it
+- [ ] A saved project reopens with the same items, budgets and results
+- [ ] "Load sample" works without a PDF or a model
 - [ ] The report downloads and matches the screen
 - [ ] The app works with the internet off, after models are downloaded
 - [ ] A fresh clone installs using only the README
+- [ ] The online demo opens in a private browser window, or was dropped and is not mentioned in the README
 - [ ] The README has a demo GIF, real results and known limits
 
 ## 10. If we fall behind
 
-Cut in this order: ReqLens comparison, graph view, suggested budgets, CSV import, second prompt, UI polish.
+Cut in this order: ReqLens comparison, suggested budgets, CSV import, second prompt, online demo, UI polish.
 
-Never cut: the engine tests, the review step, source quotes or the clean install test.
+If we are behind at 15:00, drop the online demo straight away. The local app is still a complete MVP.
+
+Never cut: the engine tests, the review step, manual entry, the dependency graph, source quotes or the clean install test.
 
 ## 11. Tech
 
-Python 3.12, Streamlit, PyMuPDF, Pint, Pydantic, pytest, Ollama. A project is saved as one JSON file. No database, no Docker, no LangChain.
+Python 3.11 or newer, Streamlit, pypdfium2, Pint, Pydantic, pytest, Ollama. A project is saved as one JSON file. No database, no Docker, no LangChain.
+
+- **Graph:** Streamlit's built-in Graphviz chart, drawn from the confirmed budgets.
+- **Online demo:** Streamlit Community Cloud, running the same `app.py` with `REQBREAK_DEMO=1`. This turns off PDF upload and the model, and loads `samples/demo.json`.
+- **Licence:** MIT.
+- **`.gitignore`:** `runs/`, `data/` (where the PURE PDFs go), virtual environments and saved projects. `samples/` is committed.
 
 ## 12. Risks
 
@@ -210,7 +293,8 @@ Python 3.12, Streamlit, PyMuPDF, Pint, Pydantic, pytest, Ollama. A project is sa
 | Overnight job dies | Pilot first, save every item, restartable |
 | Model invents values | Quote, number and unit checks, then human review |
 | Few natural budgets in PURE | 09:00 decision; our own sample spec |
+| Too much for one day | Dated cut-off at 15:00, and the cut order in section 10 |
 | Merge conflicts | Separate folders, frozen schema, two merge points |
+| Someone puts private data in the online demo | No upload there; a banner says it uses sample data only |
 | PDF rights | Do not commit PURE PDFs. The Zenodo record is marked CC BY 4.0, but the documents come from many owners |
-| Library licence | PyMuPDF is AGPL or commercial. Swap to `pypdf` if we want a plain MIT project |
 | Hackathon ownership | Check the rules before promoting a public repo |
