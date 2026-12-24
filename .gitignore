@@ -1,0 +1,13 @@
+# Python
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+
+# PURE PDFs and run output: never commit
+data/
+runs/
+
+# Saved projects (samples/ is committed)
+projects/
+*.reqbreak.json

@@ -1,0 +1,6 @@
+streamlit>=1.40
+pypdfium2>=4.30
+pint>=0.24
+pydantic>=2.9
+requests>=2.32
+pytest>=8
