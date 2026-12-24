@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "id": "REQ-001",
+      "name": "sensor latency",
+      "kind": "limit",
+      "op": "<=",
+      "value": "5",
+      "unit": "ms",
+      "source": "pdf",
+      "doc": "demo.pdf",
+      "page": 2,
+      "quote": "The sensor shall respond within 5 ms.",
+      "original_value": "5",
+      "original_unit": "ms",
+      "status": "accepted"
+    },
+    {
+      "id": "REQ-002",
+      "name": "processing latency",
+      "kind": "limit",
+      "op": "<=",
+      "value": "8",
+      "unit": "ms",
+      "source": "pdf",
+      "doc": "demo.pdf",
+      "page": 2,
+      "quote": "The processing unit shall finish each cycle within 8 ms.",
+      "original_value": "8",
+      "original_unit": "ms",
+      "status": "accepted"
+    },
+    {
+      "id": "REQ-003",
+      "name": "actuator latency",
+      "kind": "limit",
+      "op": "<=",
+      "value": "6",
+      "unit": "ms",
+      "source": "pdf",
+      "doc": "demo.pdf",
+      "page": 2,
+      "quote": "The actuator shall move the valve within 6 ms.",
+      "original_value": "6",
+      "original_unit": "ms",
+      "status": "accepted"
+    },
+    {
+      "id": "REQ-004",
+      "name": "system response limit",
+      "kind": "limit",
+      "op": "<=",
+      "value": "20",
+      "unit": "ms",
+      "source": "pdf",
+      "doc": "demo.pdf",
+      "page": 2,
+      "quote": "The complete system shall respond within 20 ms.",
+      "original_value": "20",
+      "original_unit": "ms",
+      "status": "accepted"
+    },
+    {
+      "id": "REQ-005",
+      "name": "sensor power",
+      "kind": "limit",
+      "op": "<=",
+      "value": "0.5",
+      "unit": "W",
+      "source": "pdf",
+      "doc": "demo.pdf",
+      "page": 3,
+      "quote": "The sensor shall draw at most 0.5 W.",
+      "original_value": "0.5",
+      "original_unit": "W",
+      "status": "accepted"
+    },
+    {
+      "id": "REQ-006",
+      "name": "controller power",
+      "kind": "limit",
+      "op": "<=",
+      "value": "2500",
+      "unit": "mW",
+      "source": "pdf",
+      "doc": "demo.pdf",
+      "page": 3,
+      "quote": "The controller shall draw at most 2500 mW.",
+      "original_value": "2500",
+      "original_unit": "mW",
+      "status": "accepted"
+    },
+    {
+      "id": "REQ-007",
+      "name": "system power limit",
+      "kind": "limit",
+      "op": "<=",
+      "value": "4",
+      "unit": "W",
+      "source": "pdf",
+      "doc": "demo.pdf",
+      "page": 3,
+      "quote": "The complete system shall draw no more than 4 W.",
+      "original_value": "4",
+      "original_unit": "W",
+      "status": "accepted"
+    },
+    {
+      "id": "REQ-008",
+      "name": "housing temperature limit",
+      "kind": "limit",
+      "op": "<=",
+      "value": "80",
+      "unit": "°C",
+      "source": "pdf",
+      "doc": "demo.pdf",
+      "page": 3,
+      "quote": "The housing temperature shall not exceed 80 degrees Celsius.",
+      "original_value": "80",
+      "original_unit": "degrees Celsius",
+      "status": "accepted"
+    }
+  ],
+  "budgets": [
+    {
+      "id": "BUD-001",
+      "name": "end-to-end response",
+      "terms": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003"
+      ],
+      "limit": "REQ-004",
+      "confirmed": true
+    },
+    {
+      "id": "BUD-002",
+      "name": "total power",
+      "terms": [
+        "REQ-005",
+        "REQ-006"
+      ],
+      "limit": "REQ-007",
+      "confirmed": true
+    }
+  ],
+  "what_if": []
+}

@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Length 221 >>
+stream
+BT /F1 12 Tf 72 760 Td 24 TL (Smart Valve Controller) Tj T* (Sample requirements specification) Tj T* () Tj T* (This short document was written for the ReqBreak demo.) Tj T* (It does not describe a real product.) Tj T* ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 280 >>
+stream
+BT /F1 12 Tf 72 760 Td 24 TL (1. Timing) Tj T* () Tj T* (The sensor shall respond within 5 ms.) Tj T* (The processing unit shall finish each cycle within 8 ms.) Tj T* (The actuator shall move the valve within 6 ms.) Tj T* (The complete system shall respond within 20 ms.) Tj T* ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 295 >>
+stream
+BT /F1 12 Tf 72 760 Td 24 TL (2. Power and temperature) Tj T* () Tj T* (The sensor shall draw at most 0.5 W.) Tj T* (The controller shall draw at most 2500 mW.) Tj T* (The complete system shall draw no more than 4 W.) Tj T* (The housing temperature shall not exceed 80 degrees Celsius.) Tj T* ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 8 0 R >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000469 00000 n 
+0000000595 00000 n 
+0000000926 00000 n 
+0000001052 00000 n 
+0000001398 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+1524
+%%EOF
