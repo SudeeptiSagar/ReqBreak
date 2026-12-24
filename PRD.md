@@ -21,10 +21,7 @@ Change one requirement and see what breaks, by how much, with the calculation an
 
 **Main rule:** the model only suggests. A person confirms. Plain code does all the maths.
 
-**Two ways to run it:**
-
-- **Full app, on your own laptop:** everything, including PDF upload and the local model. Files never leave the machine.
-- **Online demo:** sample data only, with no PDF upload and no model. It lets anyone try budgets, what-if, the graph and the report in a browser.
+**How it runs:** on your own laptop, including the model. Files never leave the machine.
 
 ## 2. Scope
 
@@ -37,22 +34,23 @@ Change one requirement and see what breaks, by how much, with the calculation an
 | Sum budgets and single limits | | Suggested fixes, linked tests |
 | What-if changes and margin | | Duplicate and vague-wording checks |
 | Dependency graph, broken items in red | | Accounts, chatbot |
-| Save and reopen a project | | Uploads or a model in the online demo |
+| Save and reopen a project | | Online demo |
 | "Load sample" button | | Fine-tuning |
 | Markdown report | | |
 | Measured results in the README | | |
-| Online demo with sample data (first to drop if late) | | |
 
 ## 3. Who does what
 
 | | Person 1: 8 GB GPU | Person 2: no GPU, 16 GB RAM |
 |---|---|---|
-| Owns | PDF reading, extraction, model prompts, "Load sample", online demo | Engine, units, UI, manual entry, graph, save / reopen, report, sample files |
-| Files | `reqbreak/extract/`, `reqbreak/sample.py`, `scripts/overnight_gpu.py` | `reqbreak/engine/`, `reqbreak/graph.py`, `app.py`, `samples/`, `scripts/overnight_cpu.py` |
+| Owns | PDF reading, extraction, model prompts, "Load sample", report | Engine, units, UI, manual entry, graph, save / reopen, sample files |
+| Files | `reqbreak/extract/`, `reqbreak/sample.py`, `reqbreak/report.py`, `scripts/overnight_gpu.py` | `reqbreak/engine/`, `reqbreak/graph.py`, `app.py`, `samples/`, `scripts/overnight_cpu.py` |
 | Overnight | Large extraction run, `qwen3:8b` | Engine stress test, then small-model CPU run, `qwen3:4b` |
 | Branch | `p1-extract` | `p2-engine` |
 
 `reqbreak/schema.py` is shared. Agree on it first, and change it only when both say yes. The only thing the overnight jobs share is Person 1's small candidate filter file. Person 2's Stage A can start without it.
+
+Person 1 writes "Load sample" and the report as plain functions. Person 2 adds their buttons to `app.py`, so only one person edits that file.
 
 **Sample files, made by Person 2 tonight:**
 
@@ -64,6 +62,8 @@ Change one requirement and see what breaks, by how much, with the calculation an
 Freeze this by **23:50**. Both sides build against it.
 
 **Requirement item**
+
+The model returns a **list of zero or more items** for each candidate. "Sensor 5 ms and processing 8 ms" gives two items. A sentence with no requirement gives an empty list.
 
 ```json
 {
@@ -85,9 +85,10 @@ Freeze this by **23:50**. Both sides build against it.
 
 - `kind`: `value` (a stated number) or `limit` (a bound). A `value` always uses `==`. A `limit` uses one of the other operators.
 - `op`: `==`, `<`, `<=`, `>` or `>=`. "Less than" is `<`. "Within", "at most" and "no more than" are `<=`.
-- `value`: always text, so `"5.1"` never becomes a raw float.
+- `value`: the plain number, always as text, so `"5.1"` never becomes a raw float. "1,000" is stored as `"1000"`.
+- `unit`: the standard form, such as `ms`.
 - `source`: `pdf`, `manual` or `csv`. Only `pdf` items need `doc`, `page` and `quote`. For other sources these are `null`.
-- `original_value`, `original_unit`: what was first extracted or typed. Edits change `value` and `unit`, never these.
+- `original_value`, `original_unit`: copied exactly as first written or typed, such as "1,000" and "milliseconds". Code, not the model, turns these into `value` and `unit`. Edits change `value` and `unit`, never these.
 - `status`: `suggested`, `accepted` or `rejected`. Manual items start as `accepted`, because a person typed them.
 
 **Budget**
@@ -131,13 +132,16 @@ A single limit check is a budget with one term.
 
 - Refuse any other term, with a clear error. When any term is `<`, a `<` budget at margin 0 is technically safe, but we still flag it. That is the cautious answer.
 - Convert units before adding. Refuse mismatched kinds, such as ms + W, with a clear error.
+- °C and °F work only in single-limit checks. Refuse them in sums, with a clear error.
 - Use decimal arithmetic, not raw floats.
+- Changing which items a budget uses as terms or limit sets `confirmed` back to `false`. The user must confirm it again. What-if changes do not do this.
 - What-if never edits the saved value. It can change a term or the limit.
 
 **Extraction checks, done by code on `pdf` items before review**
 
 - The quote must appear on the stated page, ignoring spacing.
 - `original_value` and `original_unit` must appear in the quote.
+- The original unit must convert to a known standard unit.
 - Anything that fails is dropped and logged.
 - A later edit by the user does not re-run these checks. The screen and report show both the original and the edited value.
 
@@ -155,11 +159,11 @@ A single limit check is a budget with one term.
 | 09:00-11:00 | Label 50 candidates, then check 25 of Person 2's | Label 50 candidates, then check 25 of Person 1's |
 | 11:00-14:00 | PDF-to-suggestions function; improve the prompt | Review screen with manual entry, budget screen, save / reopen |
 | 14:00-15:00 | **Merge 1:** PDF to review screen works | **Merge 1** |
-| **15:00** | **Behind? Drop the online demo** | **Same check** |
-| 15:00-17:00 | Final extraction scores, "Load sample", online demo | What-if screen, dependency graph, report |
+| **15:00** | **Behind? Start cutting (section 10)** | **Same check** |
+| 15:00-17:00 | Final extraction scores, "Load sample", report | What-if screen, dependency graph |
 | 17:00-19:00 | **Merge 2:** full flow on both laptops | **Merge 2** |
 | **19:00** | **Feature freeze** | **Feature freeze** |
-| 19:00-21:30 | Bugs, results table, check the online demo | Bugs, README, screenshots |
+| 19:00-21:30 | Bugs, results table | Bugs, README, screenshots |
 | 21:30-22:30 | Clean install test; record the demo | Clean install test on the no-GPU laptop |
 | 22:30-23:20 | Buffer and final push | Buffer and final push |
 
@@ -207,7 +211,7 @@ Shuffle all candidates once with a fixed seed. Both runs go through the list fro
 
 ### Person 2: CPU run
 
-**Stage A: engine stress test.** Generate 10,000 budgets with known answers: mixed units, exact-limit cases for all four limit operators, limits used as terms, refused terms, tiny overruns, missing values, incompatible units and what-if changes. The generator must work out the expected answer separately and not call the engine. Save every mismatch with its seed.
+**Stage A: engine stress test.** Generate 10,000 budgets with known answers: mixed units, exact-limit cases for all four limit operators, limits used as terms, refused terms, tiny overruns, missing values, incompatible units, temperatures (single limits pass, sums are refused) and what-if changes. The generator must work out the expected answer separately and not call the engine. Save every mismatch with its seed.
 
 **Stage B: no-GPU extraction.** Use the remaining hours to run `qwen3:4b` (2.5 GB download) on the CPU, using the same candidate order, prompt and checks as Person 1. This will be slow, so size it with the same formula. It tells us whether ReqBreak is usable without a GPU.
 
@@ -257,6 +261,9 @@ Targets are goals, not results. Publish the real numbers, including bad ones, an
 - [ ] A total of exactly 20 ms passes `<= 20 ms` and breaks `< 20 ms`
 - [ ] Limits work as budget terms, and wrong-direction terms are refused
 - [ ] Mixed units work, and incompatible units give a clear error
+- [ ] Temperatures work in single-limit checks and are refused in sums
+- [ ] One sentence with two values gives two items
+- [ ] Changing a budget's terms or limit asks for confirmation again
 - [ ] The full flow works from a PDF on both laptops
 - [ ] Every item from a PDF shows its page and quote; manual items are marked as manual
 - [ ] Nothing unaccepted reaches the engine
@@ -266,14 +273,11 @@ Targets are goals, not results. Publish the real numbers, including bad ones, an
 - [ ] The report downloads and matches the screen
 - [ ] The app works with the internet off, after models are downloaded
 - [ ] A fresh clone installs using only the README
-- [ ] The online demo opens in a private browser window, or was dropped and is not mentioned in the README
 - [ ] The README has a demo GIF, real results and known limits
 
 ## 10. If we fall behind
 
-Cut in this order: ReqLens comparison, suggested budgets, CSV import, second prompt, online demo, UI polish.
-
-If we are behind at 15:00, drop the online demo straight away. The local app is still a complete MVP.
+Cut in this order: ReqLens comparison, suggested budgets, CSV import, second prompt, UI polish.
 
 Never cut: the engine tests, the review step, manual entry, the dependency graph, source quotes or the clean install test.
 
@@ -282,7 +286,6 @@ Never cut: the engine tests, the review step, manual entry, the dependency graph
 Python 3.11 or newer, Streamlit, pypdfium2, Pint, Pydantic, pytest, Ollama. A project is saved as one JSON file. No database, no Docker, no LangChain.
 
 - **Graph:** Streamlit's built-in Graphviz chart, drawn from the confirmed budgets.
-- **Online demo:** Streamlit Community Cloud, running the same `app.py` with `REQBREAK_DEMO=1`. This turns off PDF upload and the model, and loads `samples/demo.json`.
 - **Licence:** MIT.
 - **`.gitignore`:** `runs/`, `data/` (where the PURE PDFs go), virtual environments and saved projects. `samples/` is committed.
 
@@ -293,8 +296,7 @@ Python 3.11 or newer, Streamlit, pypdfium2, Pint, Pydantic, pytest, Ollama. A pr
 | Overnight job dies | Pilot first, save every item, restartable |
 | Model invents values | Quote, number and unit checks, then human review |
 | Few natural budgets in PURE | 09:00 decision; our own sample spec |
-| Too much for one day | Dated cut-off at 15:00, and the cut order in section 10 |
+| Too much for one day | Behind-schedule check at 15:00, and the cut order in section 10 |
 | Merge conflicts | Separate folders, frozen schema, two merge points |
-| Someone puts private data in the online demo | No upload there; a banner says it uses sample data only |
 | PDF rights | Do not commit PURE PDFs. The Zenodo record is marked CC BY 4.0, but the documents come from many owners |
 | Hackathon ownership | Check the rules before promoting a public repo |
