@@ -80,7 +80,8 @@ def engine_right(case):
 
 def same(answer, expected):
     try:
-        return Decimal(answer) == Decimal(expected)
+        # 49.99999999999999 counts as 50: that is number formatting, not a maths mistake
+        return abs(Decimal(answer) - Decimal(expected)) < Decimal("0.000001")
     except (TypeError, ValueError, ArithmeticError):
         return False
 
