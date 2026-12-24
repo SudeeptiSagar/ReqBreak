@@ -23,9 +23,10 @@ from reqbreak.extract.model import OLLAMA_URL  # noqa: E402
 from reqbreak.schema import Project  # noqa: E402
 
 SIZE = {"us": 1, "ms": 1000, "s": 1_000_000}
+# Numbers, not text: with text fields the model left answers blank after correct working.
 FORMAT = {"type": "object", "properties": {
-    "working": {"type": "string"}, "total_ms": {"type": "string"}, "breaks": {"type": "boolean"},
-    "margin_ms": {"type": "string"}}, "required": ["working", "total_ms", "breaks", "margin_ms"]}
+    "working": {"type": "string"}, "total_ms": {"type": "number"}, "breaks": {"type": "boolean"},
+    "margin_ms": {"type": "number"}}, "required": ["working", "total_ms", "breaks", "margin_ms"]}
 
 
 def text(micro, unit):
@@ -62,7 +63,7 @@ def ask(case, model):
         "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 1500, "seed": 1},
         "messages": [{"role": "user", "content": prompt}]})
     reply.raise_for_status()
-    return json.loads(reply.json()["message"]["content"])
+    return json.loads(reply.json()["message"]["content"], parse_float=str, parse_int=str)
 
 
 def engine_right(case):

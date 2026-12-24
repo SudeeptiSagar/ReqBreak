@@ -54,6 +54,8 @@ def suggest_from_pdf(source, doc=None, model="qwen3:8b", prompt="v1", first_id=1
             if key in seen:
                 continue
             seen.add(key)
+            if len(sentence) <= 300:
+                item = {**item, "quote": sentence}  # the whole sentence is easier to review
             items.append(Requirement(id=f"REQ-{first_id + len(items):03d}", source="pdf", doc=name,
                                      page=page, status="suggested", **item))
         if progress:

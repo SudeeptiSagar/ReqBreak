@@ -26,6 +26,7 @@ def test_one_sentence_with_two_values_gives_two_items(monkeypatch):
     items, log = pdf.suggest_from_pdf(b"x", "spec.pdf", first_id=4)
     assert [(i.id, i.page, i.value, i.status) for i in items] == [
         ("REQ-004", 2, "5", "suggested"), ("REQ-005", 2, "1000", "suggested")]
+    assert items[0].quote.startswith("The sensor shall respond") and items[0].quote.endswith("microseconds.")
     assert items[1].original_value == "1,000" and [x["why"] for x in log] == ["quote not on page"]
 
 
