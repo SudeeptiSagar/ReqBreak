@@ -13,6 +13,7 @@ _SPLIT = re.compile(
     rf"|\n(?=\s*(?:{_BULLET}|\(?\d{{1,3}}[.)])\s)"  # bullet or 1.
     r"|(?<!\d)(?<!\d\s)\n(?=\s*\(?(?:[a-z]|[ivx]{1,4})[.)]\s)"  # a) or iv., but not "5 m." cut after the 5
     r"|\n(?=\s*\d+(?:\.\d+)+\.?\s+[A-Z])"  # numbered heading or clause: 5.2 Safety
+    r"|\n(?=\s*(?:[A-Z]{2,}[-_])+\d{1,4}(?:\.\d+)*\s+[A-Z][\w&-]*\s+\w)"  # a new row in a table: SUB-CDH-15 The unit
 )
 
 

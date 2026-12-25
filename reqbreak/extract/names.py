@@ -15,7 +15,7 @@ def guess_name(sentence, start):
     before = _LEAD.sub("", before)
     modal = _MODAL.search(before)
     def useful(text):
-        return [w for w in re.findall(r"[A-Za-z][\w'/-]*", text) if w.lower() not in _SKIP]
+        return [w for w in re.findall(r"[A-Za-z][\w'/&-]*", text) if w.lower() not in _SKIP]
     if modal:
         words = useful(before[:modal.start()])[-3:] + useful(before[modal.end():])[:3]
     else:
