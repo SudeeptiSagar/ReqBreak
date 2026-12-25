@@ -131,4 +131,13 @@ def test_document_numbers_and_phrases_are_not_values(monkeypatch):
 
 def test_empty_project():
     assert analyse(Project()) == {"budgets": [], "flags": {}, "conflicts": [], "ideas": [],
-                                  "chain": {"budgets": [], "moved": [], "texts": []}, "types": {}}
+                                  "chain": {"budgets": [], "moved": [], "texts": []}, "types": {}, "adds_up": False}
+
+
+def test_says_when_a_document_has_nothing_to_add_up():
+    """Before anything is accepted, too: the drone can give budgets, a list of features cannot."""
+    from reqbreak.extract.document import read_pages
+    statements, items, _, _ = read_document((SAMPLES / "drone.pdf").read_bytes(), "drone.pdf")
+    assert all(i.status == "suggested" for i in items) and analyse(Project(statements=statements, items=items))["adds_up"]
+    statements, items, _, _ = read_pages(["The system shall offer at least 5 TB of storage.\n\nReports shall cover the last 2 years."], "erp.pdf")
+    assert len(items) == 2 and not analyse(Project(statements=statements, items=items))["adds_up"]

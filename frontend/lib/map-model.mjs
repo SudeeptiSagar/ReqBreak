@@ -72,7 +72,7 @@ const agreed = p => (p.links || []).filter(x => x.status === "accepted");
 // Requirements that others need, then the ones that feel a change first, then the next ones.
 function linked(p, rows) {
   const by = new Map(rows.map(r => [r.id, r])), links = agreed(p).filter(x => x.kind === "depends" && by.has(x.a) && by.has(x.b));
-  if (!links.length) return null;
+  if (!links.length) return pairs(p, by);
   const needers = new Map(), needs = new Set();
   for (const x of links) { needers.set(x.b, [...needers.get(x.b) || [], x.a]); needs.add(x.a); }
   const most = ids => [...ids].sort((a, b) => (needers.get(b)?.length || 0) - (needers.get(a)?.length || 0)), taken = new Set();
@@ -82,6 +82,15 @@ function linked(p, rows) {
   const total = new Set(links.flatMap(x => [x.a, x.b])).size, left = total - taken.size;
   return { all: true, title: "What needs what", lead: `${count(links.length, "confirmed link")} between ${count(total, "requirement")}. A change on the left travels to the right.${left ? ` The ${left} least connected are not drawn.` : ""}`,
     ...draw([["Others need these", one.map(i => card(by.get(i)))], ["They feel a change first", two.map(i => card(by.get(i)))], ["Then these", three.map(i => card(by.get(i)))]].map(([t, n]) => [n.length ? t : "", n]), edges) };
+}
+// No requirement needs another one yet, but some repeat or contradict each other.
+function pairs(p, by) {
+  const all = agreed(p).filter(x => by.has(x.a) && by.has(x.b)), used = new Set(), shown = [];
+  for (const x of all) if (shown.length < MOST_NODES && !used.has(x.a) && !used.has(x.b)) { used.add(x.a); used.add(x.b); shown.push(x); }
+  if (!shown.length) return null;
+  const clash = x => x.kind === "conflict", left = all.length - shown.length;
+  return { all: true, title: "Same or in conflict", lead: `${count(all.length, "confirmed pair")}. Change one side, and the other has to change too.${left ? ` ${left} more ${left === 1 ? "is" : "are"} not drawn.` : ""}`,
+    ...draw([["Requirement", shown.map(x => card(by.get(x.a), "", { bad: clash(x) }))], ["", []], ["Its pair", shown.map(x => card(by.get(x.b), clash(x) ? "Conflicts: " : "Same: ", { bad: clash(x) }))]], shown.map(x => ({ from: x.a, to: x.b, bad: clash(x) }))) };
 }
 function around(p, rows, id) {
   const by = new Map(rows.map(r => [r.id, r])), me = by.get(id), mine = agreed(p).filter(x => (x.a === id || x.b === id) && by.has(x.a) && by.has(x.b));
@@ -96,7 +105,7 @@ function draw(columns, edges) {
   columns.forEach(([title, nodes], c) => {
     const { x, w } = COLS[c], start = TOP + (tallest - nodes.length) * (BOX + GAP) / 2;
     if (title) heads.push({ title, x });
-    nodes.forEach((n, i) => { const y = start + i * (BOX + GAP); at.set(n.id, { x, w, y }); boxes.push({ ...n, x, y, w, h: BOX, col: c, short: cut(n.title, Math.floor(w / 9.2)), shortSub: cut(n.sub, Math.floor(w / 7.6)) }); });
+    nodes.forEach((n, i) => { const y = start + i * (BOX + GAP); at.set(n.id, { x, w, y }); boxes.push({ ...n, x, y, w, h: BOX, col: c, short: cut(n.title, Math.floor((w - 36) / 9.2)), shortSub: cut(n.sub, Math.floor((w - 36) / 7.8)) }); });
   });
   const spread = (list, e, end) => { const n = list.indexOf(e); return BOX * (n + 1) / (list.length + 1); };
   for (const e of [...edges].sort((a, b) => !!a.bad - !!b.bad)) {

@@ -88,6 +88,12 @@ def budget_ideas(project):
     return ideas
 
 
+def may_add_up(project):
+    """Whether accepting every value could give a budget. If not, the screens say so and do not ask for more review."""
+    ready = [i.model_copy(update={"status": "accepted"}) for i in project.items if i.status != "rejected"]
+    return bool(project.budgets or budget_ideas(project.model_copy(update={"items": ready})))
+
+
 def set_what_if(project, req_id, value, unit):
     """Add or replace the what-if change for one item. The saved value stays as it is."""
     change = WhatIf(req_id=req_id, new_value=value, unit=standard_unit(unit))

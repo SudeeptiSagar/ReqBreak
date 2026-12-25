@@ -6,7 +6,7 @@ from fractions import Fraction
 from .chain import chain
 from .engine import evaluate
 from .engine.units import get_unit, number, show
-from .project import budget_ideas
+from .project import budget_ideas, may_add_up
 from .quality import check_wording
 from .report import result_row
 from .types import type_of
@@ -134,6 +134,6 @@ def analyse(project):
                 for f in check_wording(s.text) if f"{f.kind}:{f.words.lower()}" not in s.ignored]
         if rows:
             flags[s.id] = rows
-    return {"budgets": evaluate_views(project), "flags": flags, "conflicts": find_conflicts(project), "chain": chain(project),
+    return {"budgets": evaluate_views(project), "flags": flags, "conflicts": find_conflicts(project), "chain": chain(project), "adds_up": may_add_up(project),
             "types": {s.id: kind for s in project.statements if not s.type and (kind := type_of(s.text))},
             "ideas": [{"terms": terms, "limit": limit} for terms, limit in budget_ideas(project)]}

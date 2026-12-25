@@ -86,6 +86,7 @@ export default function Overview() {
     <section className="chapter" ref={tightAt}>
       <h2 className="huge-text" data-show>Closest to the limit</h2>
       {tight.length ? <><div className="margins">{tight.map(b => <a key={b.id} className={"margin-row" + (b.status === "break" ? " bad" : "")} href={"#/budgets/" + b.id} data-show><span className="name">{nameOf(b.id)}</span><Mini view={b} /><span className="say">{b.message}</span></a>)}</div>{real.length > 6 && <a className="btn big" href="#/budgets" data-show>See all {real.length}</a>}</>
+        : rows.some(r => r.statement) && !snap.result.adds_up ? <div data-show><p className="lead">No values in this document clearly share one limit, so there is nothing to add up. You can still see which requirements depend on each other.</p><button className="btn big" style={{ marginTop: 26 }} onClick={() => go("map/links")}>Find links</button></div>
         : <div data-show><p className="lead">{review ? "No budgets yet. Accept some values first, then add up the ones that share a limit." : "No budgets yet. A budget adds up values that share one limit."}</p><button className="btn big" style={{ marginTop: 26 }} onClick={() => go(review ? "requirements?show=review" : "budgets")}>{review ? "Review values" : "Make a budget"}</button></div>}
     </section>
 

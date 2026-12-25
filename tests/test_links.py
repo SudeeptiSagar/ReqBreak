@@ -190,4 +190,6 @@ def test_map_of_linked_requirements():
                        Link(a="S-0004", b="S-0001", kind="depends")]).model_dump()
     whole = node(script, "map-model.mjs", [p, "links"])
     assert whole == {"boxes": [["S-0001", 0], ["S-0002", 1], ["S-0003", 2]], "lines": [["S-0001", "S-0002"], ["S-0002", "S-0003"]]}
+    twins = {**p, "links": [{**p["links"][0], "kind": "duplicate"}]}  # only a repeat: still something to draw
+    assert node(script, "map-model.mjs", [twins, "links"]) == {"boxes": [["S-0002", 0], ["S-0001", 2]], "lines": [["S-0002", "S-0001"]]}
     assert node(script, "map-model.mjs", [p, "S-0002"])["boxes"] == [["S-0001", 0], ["S-0002", 1], ["S-0003", 2]]
