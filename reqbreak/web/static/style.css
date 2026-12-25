@@ -141,7 +141,7 @@ dialog { border: 1px solid var(--line-2); border-radius: 4px; padding: 26px 28px
 @media (min-width: 801px) { body:has(.split, .budgets) { height: 100vh; overflow: hidden; } }
 @media (max-width: 800px) {
   :root { --pad: 18px; }
-  #top { flex-wrap: wrap; gap: 0 18px; padding-top: 8px; } .brand { padding: 8px 0; } nav { order: 3; width: 100%; overflow-x: auto; gap: 15px; font-size: 14px; } nav a { padding: 8px 0; white-space: nowrap; }
+  #top { flex-wrap: wrap; gap: 0 18px; padding-top: 8px; } .brand { padding: 8px 0; } nav { order: 3; width: 100%; overflow: auto hidden; scrollbar-width: none; gap: 15px; font-size: 14px; } nav a { padding: 8px 0; white-space: nowrap; }
   h1 { font-size: 27px; } .start { grid-template-columns: 1fr; padding: 36px var(--pad); gap: 44px; } .start h1 { font-size: 36px; } .two { grid-template-columns: 1fr; } .page { padding-top: 28px; }
   .margin-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; } .margin-row .mini { grid-row: 2; grid-column: 1 / -1; margin-bottom: 4px; }
   .atlas-row { grid-template-columns: 1fr auto; gap: 4px 12px; } .atlas-row .cells { grid-column: 1 / -1; grid-row: 2; }
