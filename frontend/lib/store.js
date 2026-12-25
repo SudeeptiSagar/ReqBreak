@@ -176,7 +176,11 @@ export const byRoom = views => [...views].sort((a, b) => rank(a) - rank(b));
 const rank = b => b.status === "break" ? -1e9 - Math.abs(b.margin_number / (b.limit_number || 1)) : b.status === "ok" ? Math.abs(b.margin_number / (b.limit_number || 1)) : 1e9;
 
 // ---------- reading documents ----------
+// Whether this is the public site decides if a PDF may be sent at all, so reading always waits for the answer.
+let asked = null;
+export const learnStatus = () => asked ||= api("/api/status").then(s => { state.status = s; tell(); }, e => { asked = null; throw e; });
 export async function readDocument(source, { onUpdate, wait }) {
+  await learnStatus();
   const p = state.project || { items: [], budgets: [], statements: [], groups: [] };
   const fields = wait ? {} : { statement: nextNumber(p.statements), item: nextNumber(p.items), group: "G" + (1 + new Set(p.statements.map(s => s.doc)).size) };
   if (state.status.hosted) return readHere(source, fields, onUpdate);

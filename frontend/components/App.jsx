@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useStore, state, tell, api, load, refresh, undo, route } from "../lib/store";
+import { learnStatus, useStore, state, tell, api, load, refresh, undo, route } from "../lib/store";
 import { note } from "../lib/ui";
 import { addPdf, addByHand, addCsv, openProject, saveProject, saveReport, startOver, stopReading, progressText } from "../lib/actions";
 import { moving, setMoving, touch, useMoving } from "../lib/motion";
@@ -19,7 +19,7 @@ export default function App() {
   const { snap, job, ready } = useStore(), name = snap ? route().name : "", [title, View] = VIEWS[name], main = useRef(null), first = useRef(true);
   useMoving();
   useEffect(() => {
-    api("/api/status").then(s => { state.status = s; tell(); }, e => note(e.message, { bad: true }));
+    learnStatus().catch(e => note(e.message, { bad: true }));
     load().then(p => { state.project = p || null; state.ready = true; return p ? refresh() : tell(); });
     const over = e => e.preventDefault(), drop = e => { e.preventDefault(); const f = [...e.dataTransfer.files].find(x => /\.pdf$/i.test(x.name)); if (f) addPdf(f); else if (e.dataTransfer.files.length) note("Drop a PDF here.", { bad: true }); };
     const key = e => { if ((e.ctrlKey || e.metaKey) && e.key === "z" && !/INPUT|TEXTAREA/.test(e.target.tagName) && !document.querySelector("dialog")) { e.preventDefault(); undo(); } };
