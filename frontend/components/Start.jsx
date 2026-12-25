@@ -24,7 +24,7 @@ export default function Start() {
       <p className="lead" data-in>ReqBreak reads a requirements document, finds the numbers that depend on each other, and shows how far one change travels.</p>
       <div className={"drop" + (over ? " over" : "")} data-in onDragEnter={() => setOver(true)} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); }} onDrop={() => setOver(false)}>
         <div className="row"><Magnet><button className="btn main huge" onClick={() => addPdf()}>Choose a PDF</button></Magnet><Magnet><button className="btn huge" onClick={() => openSample("drone")}>Open the drone example</button></Magnet></div>
-        <p className="small quiet">Or drop a PDF anywhere. It needs selectable text, up to {status.max_mb || 50} MB. {status.hosted ? "The file is read in memory and never stored." : status.models?.length ? `Read on this computer. ${status.models[0]} improves the names.` : "Read on this computer. Without a local model, names are rougher."}</p>
+        <p className="small quiet">Or drop a PDF anywhere. It needs selectable text, up to {status.max_mb || 50} MB. {status.hosted ? "It stays on your device. Only its text is sent, and it is not kept." : status.models?.length ? `Read on this computer. ${status.models[0]} improves the names.` : "Read on this computer. Without a local model, names are rougher."}</p>
       </div>
     </section>
     <section className="play" ref={second}><TryIt /></section>

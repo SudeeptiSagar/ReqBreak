@@ -46,8 +46,7 @@ def _pages(source, cancelled, progress):
                 text = text_page.get_text_range()
                 text_page.close()
                 page.close()
-            text = re.sub(r"[\ufffe\u0002]\s*", "-", text)
-            pages.append(text.replace("\r\n", "\n").replace("\r", "\n"))
+            pages.append(text)
             progress(i + 1, total)
     finally:
         with _PDF_LOCK:
@@ -99,13 +98,22 @@ def _headings(text, major=0):
 
 
 def read_document(source, doc, first_statement=1, first_item=1, cancelled=lambda: False, progress=lambda n, total: None):
-    """Return (statements, items, sections, titles). sections has one (number, title) per statement."""
+    """Read the bytes of a PDF. Returns the same as read_pages."""
     try:
         pages = _pages(source, cancelled, progress)
     except pdfium.PdfiumError as error:
         raise ExtractionError(f"Cannot open {doc}. It may be damaged or need a password.") from error
     if cancelled():
         return [], [], [], {}
+    return read_pages(pages, doc, first_statement, first_item)
+
+
+def read_pages(pages, doc, first_statement=1, first_item=1):
+    """Take the text of each page, as PDFium gives it here or in the browser.
+
+    Return (statements, items, sections, titles). sections has one (number, title) per statement.
+    """
+    pages = [re.sub(r"[\ufffe\u0002]\s*", "-", p).replace("\r\n", "\n").replace("\r", "\n") for p in pages]
     if not any(p.strip() for p in pages):
         raise ExtractionError(f"{doc} has no selectable text. Scanned PDFs are not supported.")
 

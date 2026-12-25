@@ -11,3 +11,6 @@ runs/
 # Saved projects (samples/ is committed)
 projects/
 *.reqbreak.json
+
+# Vercel login link for this folder
+.vercel/

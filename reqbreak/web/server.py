@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import zlib
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -23,7 +24,7 @@ from reqbreak import project as ops
 from reqbreak.analysis import analyse, evaluate_views
 from reqbreak.compare import compare
 from reqbreak.csv_import import import_budgets
-from reqbreak.extract.document import EMBEDDER, models_ready
+from reqbreak.extract.document import EMBEDDER, group_statements, models_ready, read_pages
 from reqbreak.extract.pdf import ExtractionError
 from reqbreak.report import project_report
 from reqbreak.sample import SAMPLES, load_sample
@@ -33,8 +34,9 @@ from .jobs import Jobs
 
 STATIC = Path(__file__).parent / "static"
 MODELS = ["qwen3:8b", "qwen3:4b"]
-# On a public server there is no local model. Set REQBREAK_NO_MODEL=1 to say so.
-NO_MODEL = os.environ.get("REQBREAK_NO_MODEL") == "1"
+# On a public server there is no local model. Set REQBREAK_NO_MODEL=1 to say so. Vercel sets VERCEL itself.
+# The visitor's browser then reads the PDF and sends only its text, so nothing is kept between requests.
+NO_MODEL = os.environ.get("REQBREAK_NO_MODEL") == "1" or "VERCEL" in os.environ
 MOST_MB = int(os.environ.get("REQBREAK_MAX_MB", "50"))
 
 
@@ -46,10 +48,13 @@ def _own_scripts():
 
 
 HEADERS = [
-    (b"content-security-policy", b"default-src 'self'; script-src 'self' " + _own_scripts().encode() + b"; img-src 'self' data:; "
+    (b"content-security-policy", b"default-src 'self'; script-src 'self' " + _own_scripts().encode()
+                                 + (b" 'wasm-unsafe-eval'" if NO_MODEL else b"")  # for the PDF reader in the browser
+                                 + b"; img-src 'self' data:; "
                                  b"style-src 'self' 'unsafe-inline'; "
                                  b"object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"),
-    (b"cache-control", b"no-cache"), (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer")]
+    (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer")]
+FOREVER = b"public, max-age=31536000, s-maxage=31536000, immutable"
 jobs = Jobs()
 
 
@@ -80,14 +85,33 @@ class SafeHeaders:
 
         async def with_headers(message):
             if message["type"] == "http.response.start":
-                message["headers"] = [*message["headers"], *HEADERS]
+                # Built files have a new name whenever they change, so everyone may keep them.
+                keep = scope["path"].startswith("/static/_next/static/") and message["status"] == 200
+                message["headers"] = [*message["headers"], *HEADERS, (b"cache-control", FOREVER if keep else b"no-cache")]
             await send(message)
         await self.app(scope, counted, with_headers)
 
 
+async def _body(request):
+    """The body, unpacked if the browser packed it. Hosts limit what may be sent, and text packs well."""
+    data = await request.body()
+    if data[:2] != b"\x1f\x8b":
+        return data
+    most, unpack = MOST_MB * 1024 * 1024, zlib.decompressobj(31)
+    try:
+        data = unpack.decompress(data, most + 1)
+    except zlib.error:
+        raise Problem("The request arrived damaged. Try again.") from None
+    if len(data) > most:
+        raise Problem(f"That is too big. The limit is {MOST_MB} MB.", 413)
+    if not unpack.eof:
+        raise Problem("The request arrived damaged. Try again.")
+    return data
+
+
 async def _json(request):
     try:
-        body = await request.json()
+        body = json.loads(await _body(request))
     except (json.JSONDecodeError, UnicodeDecodeError):
         raise Problem("The request is not valid JSON.") from None
     if not isinstance(body, dict):
@@ -147,7 +171,7 @@ async def evaluate_project(request):
 
 
 async def open_project(request):
-    _, _, data = await _upload(request)
+    data = await _body(request)
     return JSONResponse((await run_in_threadpool(ops.open_text, data)).model_dump())
 
 
@@ -190,11 +214,30 @@ async def compare_versions(request):
 
 
 # ---------- reading documents ----------
+def _name(name):
+    return re.sub(r"[\x00-\x1f]", "", Path(str(name or "")).name)[:120] or "document.pdf"
+
+
+async def read_text(request):
+    """Find the requirements in page texts that the browser took from a PDF. One request, one answer."""
+    body = await _json(request)
+    pages, prefix = body.get("pages"), str(body.get("group", "G"))
+    if not isinstance(pages, list) or not all(isinstance(p, str) for p in pages):
+        raise Problem("The request is not valid.")
+
+    def work():
+        statements, items, sections, titles = read_pages(pages, _name(body.get("name")), _count(body, "statement"), _count(body, "item"))
+        groups = group_statements(statements, sections, titles, None, prefix if re.fullmatch(r"G\d{0,5}", prefix) else "G")
+        return {"statements": [s.model_dump() for s in statements], "items": [i.model_dump() for i in items],
+                "groups": [g.model_dump() for g in groups]}
+    return JSONResponse(await run_in_threadpool(work))
+
+
 async def start_job(request):
     form, file, data = await _upload(request)
     if not data.startswith(b"%PDF") and b"%PDF" not in data[:1024]:
         raise Problem("That is not a PDF.")
-    name = re.sub(r"[\x00-\x1f]", "", Path(file.filename or "document.pdf").name)[:120] or "document.pdf"
+    name = _name(file.filename)
     model = str(form.get("model", ""))
     have = [] if NO_MODEL else await run_in_threadpool(models_ready) or []
     prefix = str(form.get("group", "G"))
@@ -227,6 +270,7 @@ app = Starlette(
         Route("/api/open", open_project, methods=["POST"]), Route("/api/item", check_item, methods=["POST"]),
         Route("/api/change", check_change, methods=["POST"]), Route("/api/report", report, methods=["POST"]),
         Route("/api/csv", csv_file, methods=["POST"]), Route("/api/compare", compare_versions, methods=["POST"]),
+        Route("/api/read", read_text, methods=["POST"]),
         Route("/api/jobs", start_job, methods=["POST"]), Route("/api/jobs/{job}", job_state),
         Route("/api/jobs/{job}", cancel_job, methods=["DELETE"]),
         Mount("/static", StaticFiles(directory=STATIC)),

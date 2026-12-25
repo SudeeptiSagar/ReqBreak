@@ -74,7 +74,7 @@ export async function openProject() {
   const file = await pickFile(".json,application/json");
   if (!file) return;
   if (state.project && !await confirmBox("Open another project?", "It replaces the project that is open now. Save that one first if you want to keep it.", "Open it")) return;
-  try { await setProject(await api("/api/open", asForm(file))); go(""); } catch (error) { note(error.message, { bad: true }); }
+  try { await setProject(await api("/api/open", await file.text())); go(""); } catch (error) { note(error.message, { bad: true }); }
 }
 export async function openSample(name) { try { await setProject(await api("/api/sample?name=" + name)); go(""); scrollTo(0, 0); } catch (error) { note(error.message, { bad: true }); } }
 export const saveProject = () => download(JSON.stringify(state.project, null, 1), "project.reqbreak.json", "application/json");

@@ -1,0 +1,12 @@
+# The site needs only app.py, reqbreak/, samples/ and requirements.txt
+/frontend
+/tests
+/docs
+/scripts
+/data
+/runs
+/.venv
+/.claude
+.env*
+__pycache__
+.pytest_cache

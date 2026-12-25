@@ -287,6 +287,8 @@ Never cut: the engine tests, the review step, manual entry, the dependency graph
 
 **Also changed on 25 December 2026:** those screens were rebuilt with Next.js, anime.js and React Bits (`frontend/`). They are exported as plain files into `reqbreak/web/static/`, so running ReqBreak still needs only Python.
 
+**Hosting:** the public version runs on Vercel, which limits uploads to 4.5 MB and keeps nothing between requests. So there the browser reads the PDF with PDFium and sends only the packed text to `/api/read`, which answers in one go.
+
 Python 3.11 or newer, Starlette, pypdfium2, Pint, Pydantic, pytest, Ollama. A project is saved as one JSON file. No database, no LangChain. Docker is only for hosting.
 
 - **Map:** drawn as SVG from the confirmed budgets, at most 12 boxes in a column.

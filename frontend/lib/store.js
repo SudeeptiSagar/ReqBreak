@@ -27,10 +27,15 @@ function arrive() { const next = parse(); if (next.key === at.key) return; if (n
 if (typeof window !== "undefined") addEventListener("hashchange", () => { if (!state.pending) { arrive(); tell(); } });
 
 // ---------- talking to the server ----------
+// Hosts limit how much may be sent, and text packs to about a tenth.
+async function pack(text) {
+  if (text.length < 300000 || typeof CompressionStream === "undefined") return text;
+  return new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).blob();
+}
 export async function api(path, body, method) {
   const options = { method: method || (body ? "POST" : "GET") };
   if (body instanceof FormData) options.body = body;
-  else if (body) { options.body = JSON.stringify(body); options.headers = { "content-type": "application/json" }; }
+  else if (body) { options.body = await pack(typeof body === "string" ? body : JSON.stringify(body)); options.headers = { "content-type": "application/json" }; }
   let reply;
   try { reply = await fetch(path, options); }
   catch { throw new Error("The ReqBreak server is not answering. Is it still running?"); }
@@ -158,6 +163,7 @@ const rank = b => b.status === "break" ? -1e9 - Math.abs(b.margin_number / (b.li
 export async function readDocument(source, { onUpdate, wait }) {
   const p = state.project || { items: [], budgets: [], statements: [], groups: [] };
   const fields = wait ? {} : { statement: nextNumber(p.statements), item: nextNumber(p.items), group: "G" + (1 + new Set(p.statements.map(s => s.doc)).size) };
+  if (state.status.hosted) return readHere(source, fields, onUpdate);
   fields.model = wait ? "" : state.status.models[0] || "";
   let job = await api("/api/jobs", asForm(source, fields));
   const run = { id: job.id, name: source.name, stage: job.stage, done: 0, total: 0, stopped: false };
@@ -175,4 +181,32 @@ export async function readDocument(source, { onUpdate, wait }) {
   }
   return found;
 }
-export const stopJob = run => { run.stopped = true; return api(`/api/jobs/${run.id}`, null, "DELETE").catch(() => {}); };
+// On the public site this browser reads the PDF itself, with the same reader the Python side uses.
+async function readHere(source, fields, onUpdate) {
+  const run = { name: source.name, stage: "waiting", done: 0, total: 0, stopped: false }, most = state.status.max_mb;
+  if (source.size > most * 1048576) throw new Error(`That is too big. The limit is ${most} MB.`);
+  const data = await source.arrayBuffer();
+  if (!new TextDecoder("latin1").decode(data.slice(0, 1024)).includes("%PDF")) throw new Error("That is not a PDF.");
+  const worker = new Worker(new URL("./pdf.worker.js", import.meta.url), { type: "module" });
+  let pages;
+  try {
+    pages = await new Promise((resolve, reject) => {
+      run.halt = () => { worker.terminate(); resolve(null); };
+      worker.onerror = () => reject(new Error("This browser could not start the PDF reader. Try a newer browser."));
+      worker.onmessage = ({ data: m }) => {
+        if (m.pages) return resolve(m.pages);
+        if (m.failed) return reject(new Error(m.failed === "reader" ? "The PDF reader could not be loaded. Check your connection and try again." : `Cannot open ${source.name}. It may be damaged or need a password.`));
+        Object.assign(run, { stage: "reading", done: m.done, total: m.total }); onUpdate(run, null, []);
+      };
+      onUpdate(run, null, []);
+      worker.postMessage(data, [data]);
+    });
+  } finally { worker.terminate(); }
+  if (run.stopped) return null;
+  run.stage = "grouping"; onUpdate(run, null, []);
+  const found = await api("/api/read", { ...fields, name: source.name, pages });
+  if (run.stopped) return null;
+  Object.assign(run, { stage: "done", ready: true }); onUpdate(run, found, []);
+  return found;
+}
+export const stopJob = run => { run.stopped = true; if (run.halt) return run.halt(); return api(`/api/jobs/${run.id}`, null, "DELETE").catch(() => {}); };

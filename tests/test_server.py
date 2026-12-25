@@ -1,6 +1,8 @@
 """The server and its rules: nothing outside this computer, clear errors, no lost work."""
 import base64
+import gzip
 import hashlib
+import json
 import re
 import socket
 import time
@@ -54,9 +56,9 @@ def test_pages_and_every_file_they_load(client):
     assert inline and "unsafe-eval" not in policy and "'unsafe-inline'" not in policy.split("script-src")[1].split(";")[0]
     for script in inline:
         assert base64.b64encode(hashlib.sha256(script.encode()).digest()).decode() in policy
-    # Only names inside React, Next and core-js: help pages in error messages, a licence, and pretend
+    # Only names inside React, Next, core-js and the PDF reader: help pages in error messages, a licence, and pretend
     # addresses without a dot. None is ever opened, and the security rule above would stop it anyway.
-    known = r"https?://(www\.w3\.org/|react\.dev/errors|nextjs\.org/docs/|github\.com/zloirock/core-js|[^./]+(/|$))"
+    known = r"https?://(www\.w3\.org/|react\.dev/errors|nextjs\.org/docs/|github\.com/zloirock/core-js|emscripten\.org/docs/|[^./]+(/|$))"
     for file in server.STATIC.rglob("*"):
         if file.suffix in (".js", ".css", ".html"):
             found = re.findall(r"https?://[^\s\"'`)<\\]*", file.read_text(encoding="utf-8"))
@@ -120,3 +122,44 @@ def test_too_big_unknown_and_cancelled(client, monkeypatch):
     assert client.get("/api/jobs/nope").status_code == 404
     assert client.get("/samples/..%2Frequirements.txt").status_code == 404
     assert client.get("/static/..%2Fserver.py").status_code == 404
+
+
+def test_the_browser_can_read_the_pdf_and_send_only_its_text(client):
+    data = (SAMPLES / "drone.pdf").read_bytes()
+    pages = document._pages(data, lambda: False, lambda n, total: None)
+    body = {"name": "drone.pdf", "pages": pages, "statement": 5, "item": 9, "group": "G2"}
+    found = client.post("/api/read", json=body).json()
+    job = read(client, data, statement="5", item="9", group="G2")["found"]
+    for kind in ("statements", "items"):
+        job[kind] = [{**x, "doc": "drone.pdf"} for x in job[kind]]
+    assert found == job and len(found["statements"]) == 551
+    packed = client.post("/api/read", content=gzip.compress(json.dumps(body).encode()))
+    assert packed.json() == found
+    # Everything that one visit sends or gets for this document must fit through Vercel's 4.5 MB.
+    assert len(gzip.compress(json.dumps(body).encode())) < 100_000
+
+
+@pytest.mark.parametrize("body, says", [
+    (gzip.compress(b"{}")[:-6], "damaged"), (b"\x1f\x8bnonsense", "damaged"),
+    (gzip.compress(b'{"pages": 5}'), "not valid"), (gzip.compress(b'{"pages": [1]}'), "not valid"),
+    (gzip.compress(b'{"pages": [" "]}'), "no selectable text")])
+def test_bad_packed_text_is_explained(client, body, says):
+    reply = client.post("/api/read", content=body)
+    assert reply.status_code == 400 and says in reply.json()["error"]
+
+
+def test_a_small_packed_body_cannot_fill_the_memory(client, monkeypatch):
+    monkeypatch.setattr(server, "MOST_MB", 1)
+    assert client.post("/api/read", content=gzip.compress(b" " * 5_000_000)).status_code == 413
+
+
+def test_built_files_are_kept_but_the_page_is_always_fresh(client):
+    script = re.search(r'"(/static/_next/static/[^"]+\.js)"', client.get("/").text)[1]
+    assert "immutable" in client.get(script).headers["cache-control"]
+    for path in ("/", "/api/status", "/static/_next/static/missing.js"):
+        assert client.get(path).headers["cache-control"] == "no-cache"
+
+
+def test_vercel_finds_the_app():
+    import app as launcher
+    assert launcher.app is server.app

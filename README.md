@@ -96,6 +96,8 @@ We wrote both sample PDFs, so they are easy cases. We have not measured how good
 
 ## Put it on a server
 
+ReqBreak is ready for [Vercel](https://vercel.com). In this folder, run `npx vercel login` once, then `npx vercel --prod`. On a hosted site your browser reads the PDF itself, so the PDF never leaves your device: only its text is sent, and it is not kept. There is no local model there, so names are rougher.
+
 The `Dockerfile` runs ReqBreak without a model. To host it another way, add `--host 0.0.0.0`: without that, only the computer it runs on can open it. Uploaded PDFs are read in memory, kept for at most an hour, and never written to disk. There are no accounts: each person's project stays in their own browser.
 
 ## For developers

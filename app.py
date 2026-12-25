@@ -7,6 +7,8 @@ import webbrowser
 
 import uvicorn
 
+from reqbreak.web.server import app  # noqa: F401  Vercel looks for "app" in this file
+
 
 def free_port(first):
     """The first port nobody is using, so a second window does not fail."""
