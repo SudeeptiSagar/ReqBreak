@@ -1,5 +1,6 @@
 import { h, note, dialog, confirmBox, pickFile, download, count, OPS, tip } from "./ui.js";
 import { state, onChange, api, asForm, load, change, undo, background, setProject, refresh, nextNumber, readDocument, stopJob } from "./store.js";
+import { moving, setMoving } from "./fx.js";
 import start from "./start.js";
 import overview from "./overview.js";
 import requirements from "./requirements.js";
@@ -20,9 +21,16 @@ export function route() {
   return { name: name in VIEWS ? name : "", id: rest.map(decodeURIComponent).join("/"), query: new URLSearchParams(query) };
 }
 
+// Sections rise into place once, when a screen opens. Later changes never replay it.
+let arriving = 0;
+function arrive() {
+  main.classList.remove("arrive"); void main.offsetWidth; main.classList.add("arrive");
+  clearTimeout(arriving); arriving = setTimeout(() => main.classList.remove("arrive"), 1500);
+}
+
 function draw(why) {
   drawTop();
-  if (!state.project) { if (shown?.name !== "start") { main.replaceChildren(); start(main); shown = { name: "start" }; } document.title = "ReqBreak"; return; }
+  if (!state.project) { if (shown?.name !== "start") { main.replaceChildren(); arrive(); start(main); shown = { name: "start" }; } document.title = "ReqBreak"; return; }
   if (!state.result) return;
   if (why === "route" && state.pending) { late = true; return; } // the results are on their way, draw once they match
   if (late) { why = "both"; late = false; }
@@ -30,6 +38,7 @@ function draw(why) {
   document.title = `${title} \u00b7 ReqBreak`;
   if (shown?.name === at.name && shown.update) return shown.update(at, why);
   main.replaceChildren();
+  arrive();
   shown = { name: at.name, update: view(main, at) };
   if (why === "route") { main.focus({ preventScroll: true }); scrollTo(0, 0); }
 }
@@ -53,18 +62,19 @@ document.addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.key === "z" && !/INPUT|TEXTAREA/.test(e.target.tagName) && !document.querySelector("dialog")) { e.preventDefault(); undo(); }
 });
 
+const fileMenu = () => [
+  ...state.project ? [["Save project file", saveProject], ["Download report", saveReport], null] : [], ["Open a project file", openProject],
+  null, [moving() ? "Turn motion off" : "Turn motion on", () => setMoving(!moving())], ...state.project ? [["Start over", startOver]] : []];
+const brand = h("a", { className: "brand", href: "#/" }, "ReqBreak"), nav = h("nav", { "aria-label": "Main" });
+const add = h("button", { className: "btn", "aria-haspopup": "true", onclick: () => openMenu(add, [["Read a PDF", addPdf], ["Type a value", addByHand], ["Import budgets from CSV", addCsv]]) }, "Add");
+const fileButton = h("button", { className: "btn", "aria-haspopup": "true", onclick: () => openMenu(fileButton, fileMenu()) }, "File");
+document.getElementById("top").replaceChildren(brand, nav, h("div", { className: "tools" }, add, fileButton));
+
+// The buttons stay in place, so a refresh in the background never closes an open menu.
 function drawTop() {
   const at = route().name;
-  const file = [["Open a project file", openProject]];
-  if (state.project) file.unshift(["Save project file", saveProject], ["Download report", saveReport], null);
-  if (state.project) file.push(null, ["Start over", startOver]);
-  document.getElementById("top").replaceChildren(
-    h("a", { className: "brand", href: "#/" }, "ReqBreak"),
-    state.project ? h("nav", { "aria-label": "Main" }, Object.entries(VIEWS).map(([name, [title]]) =>
-      h("a", { href: "#/" + name, "aria-current": name === at ? "page" : null }, title))) : "",
-    h("div", { className: "tools" },
-      state.project && h("button", { className: "btn", "aria-haspopup": "true", onclick: e => openMenu(e.currentTarget, [["Read a PDF", addPdf], ["Type a value", addByHand], ["Import budgets from CSV", addCsv]]) }, "Add"),
-      h("button", { className: "btn", "aria-haspopup": "true", onclick: e => openMenu(e.currentTarget, file) }, "File")));
+  nav.hidden = add.hidden = !state.project;
+  nav.replaceChildren(...Object.entries(VIEWS).map(([name, [title]]) => h("a", { href: "#/" + name, "aria-current": name === at ? "page" : null }, title)));
 }
 
 // ---------- adding and saving ----------

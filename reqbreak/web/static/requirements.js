@@ -3,7 +3,7 @@ import { state, change, patchItems, api, rowOfItem } from "./store.js";
 import { go, route } from "./app.js";
 import { KINDS } from "./overview.js";
 
-const HEIGHT = 42;
+const HEIGHT = 52;
 const SHOWS = [["all", "All", () => true], ["review", "To review", r => r.review], ["unclear", "Unclear", r => r.flags.length > 0],
   ["values", "With values", r => r.live.length > 0], ["conflict", "Conflicts", r => r.clash.length > 0]];
 

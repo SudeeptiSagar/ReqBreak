@@ -1,7 +1,8 @@
 import { h, count, note, rule, dialog, confirmBox, later } from "./ui.js";
 import { state, change, api, evaluateOnly, byRoom, rowOfItem, nextNumber, patchItems } from "./store.js";
 import { go, route } from "./app.js";
-import { stack, split, MOST } from "./bar.js";
+import { stack, split, stepFor } from "./bar.js";
+import { roll, latest } from "./fx.js";
 
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const plain = limit => limit.replace("<=", "at most").replace(">=", "at least").replace("<", "less than").replace(">", "more than");
@@ -19,7 +20,7 @@ export default function budgets(root) {
 
   function drawList() {
     const now = current(), ideas = state.result.ideas;
-    const row = v => { const b = budgetOf(v.id); return h("a", { href: "#/budgets/" + v.id, className: v.status === "break" ? "bad" : "", "aria-current": v.id === now ? "true" : null }, h("span", { className: "name", title: b.name }, b.name), h("span", { className: "say" }, v.status === "incomplete" && !b.confirmed ? "to confirm" : v.message)); };
+    const row = v => { const b = budgetOf(v.id); return h("a", { href: "#/budgets/" + v.id, className: v.status === "break" ? "bad" : "", "aria-current": v.id === now ? "true" : null }, h("span", { className: "name", title: b.name }, b.name), h("span", { className: "say" }, v.status === "incomplete" && !b.confirmed ? "to confirm" : v.message), v.used && v.side === "max" && h("i", { className: "used", "aria-hidden": "true", style: { width: Math.min(100, 100 * v.used) + "%" } })); };
     const shown = byRoom(views).filter(v => budgetOf(v.id).name.toLowerCase().includes(query)), wait = shown.filter(v => !budgetOf(v.id).confirmed), set = shown.filter(v => budgetOf(v.id).confirmed);
     rows.replaceChildren(...[wait.length > 0 && [h("h3", {}, "To confirm"), wait.map(row)], ideas.length > 0 && !query && [h("h3", {}, "Suggested"), ideas.map(i => h("a", { href: "#/budgets/idea-" + i.limit, "aria-current": "idea-" + i.limit === now ? "true" : null }, h("span", { className: "name" }, cap(nameOf(i.limit))), h("span", { className: "say" }, count(i.terms.length, "part"))))],
       set.length > 0 && [(wait.length > 0 || ideas.length > 0) && h("h3", {}, "Confirmed"), set.map(row)], !shown.length && query && h("p", { className: "quiet", style: { padding: "20px 32px" } }, "Nothing matches.")].flat(3).filter(Boolean));
@@ -42,8 +43,8 @@ export default function budgets(root) {
     const view = () => views.find(v => v.id === id);
     if (!view().total) return box.replaceChildren(...unfinished(budget, view()));
 
-    const verdict = h("p", { className: "verdict", "aria-live": "polite" }), sum = h("p", { className: "sum" }), banner = h("div", {});
-    const lines = new Map(), bar = stack(view(), nameOf, k => lines.forEach((l, i) => l.tr.classList.toggle("on", i === k || (k === "rest" && l.rest))));
+    const verdict = h("p", { className: "verdict", "aria-hidden": "true" }), told = h("p", { className: "sr", "aria-live": "polite" }), sum = h("p", { className: "sum" }), banner = h("div", {});
+    const lines = new Map(), bar = stack(view(), nameOf, k => lines.forEach((l, i) => l.tr.classList.toggle("on", i === k || (k === "rest" && l.rest))), drag);
     const { rest } = split(view().parts), inRest = new Set(rest.map(p => p.id)), order = [...view().parts].sort((a, b) => b.number - a.number).map(p => p.id);
     const room = h("th", { className: "n" }), also = h("section", { className: "also" });
     const line = (itemId, isLimit) => {
@@ -52,7 +53,7 @@ export default function budgets(root) {
       const unit = h("span", { className: "unit" }, " " + item.unit);
       const cells = { unit, size: h("td", { className: "n" }), room: h("td", { className: "n" }) };
       const tr = h("tr", { className: isLimit ? "limit-row" : "", onmouseenter: () => bar.light(inRest.has(itemId) ? "rest" : itemId), onmouseleave: () => bar.light(null) },
-        h("td", {}, h("a", { className: "link", href: "#/requirements/" + to }, item.name)), h("td", { className: "n" }, rule(item)), h("td", { className: "n" }, input, unit), cells.size, cells.room,
+        h("td", {}, h("i", { className: "chip", style: { background: isLimit ? "none" : bar.colorOf(itemId) || "" } }), h("a", { className: "link", href: "#/requirements/" + to }, item.name)), h("td", { className: "n" }, rule(item)), h("td", { className: "n" }, input, unit), cells.size, cells.room,
         h("td", { className: "src small quiet nowrap" }, row?.statement ? `${row.ref}, page ${row.page}` : item.source === "pdf" ? `page ${item.page}` : item.source === "csv" ? "CSV" : "by hand"));
       lines.set(itemId, { tr, input, item, cells, rest: inRest.has(itemId) });
       return tr;
@@ -60,10 +61,10 @@ export default function budgets(root) {
     const body = h("tbody", {}, order.map(i => line(i)), line(budget.limit, true));
     detail = () => {
       const v = view();
-      verdict.textContent = cap(v.message); verdict.classList.toggle("bad", v.status === "break");
+      roll(verdict, cap(v.message)); told.textContent = cap(v.message); box.classList.toggle("broken", v.status === "break"); verdict.classList.toggle("bad", v.status === "break");
       sum.textContent = v.total ? `${v.total} of the ${v.limit.replace(/^[<>=]+ /, "")} ${v.side === "min" ? "needed" : "allowed"}` : "";
       bar.update(v);
-      banner.replaceChildren(trial.length ? h("div", { className: "trial", style: { margin: "0 0 22px", padding: "9px 14px", border: 0 } }, h("span", {}, `Trying ${count(trial.length, "change")}. Your saved values are untouched.`), h("button", { className: "link", onclick: () => put([]) }, "Clear"), h("button", { className: "link", onclick: keepTrial }, "Keep as the new values")) : "");
+      banner.replaceChildren(trial.length ? h("div", { className: "trial" }, h("span", {}, `Trying ${count(trial.length, "change")}. Your saved values are untouched.`), h("button", { className: "link", onclick: () => put([]) }, "Clear"), h("button", { className: "link", onclick: keepTrial }, "Keep as the new values")) : "");
       room.textContent = v.side === "min" ? (v.status === "break" ? "Must rise to" : "Can drop to") : v.status === "break" ? "Must drop to" : "Can go up to";
       const parts = new Map(v.parts.map(p => [p.id, p]));
       for (const [i, l] of lines) {
@@ -77,7 +78,7 @@ export default function budgets(root) {
       const others = views.filter(x => x.id !== id && x.total && x.before.message !== x.message);
       also.replaceChildren(...others.length ? [h("div", { className: "head" }, h("h2", {}, "Your changes also affect")), ...byRoom(others).map(x => h("a", { className: "margin-row", href: "#/budgets/" + x.id }, h("span", { className: "name" }, budgetOf(x.id).name), h("span", { className: "quiet" }, `was ${x.before.message}`), h("span", { className: "say" + (x.status === "break" ? " red" : "") }, x.message)))] : []);
     };
-    box.replaceChildren(banner, h("h2", {}, budget.name), verdict, sum, bar.el,
+    box.replaceChildren(banner, h("h1", { className: "of" }, budget.name), verdict, told, sum, bar.el, h("p", { className: "quiet small hint" }, "Drag the edge of a part to change it, or type a number below."),
       h("div", { className: "table-wrap parts" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Part"), h("th", { className: "n" }, "Saved"), h("th", { className: "n" }, "Try"), h("th", { className: "n" }, "Share of limit"), room, h("th", {}, "Source"))), body)),
       also, tools(budget));
     detail();
@@ -100,6 +101,16 @@ export default function budgets(root) {
     h("div", { className: "row" }, h("button", { className: "btn main", onclick: () => editBudget() }, "Make a budget"), h("button", { className: "btn", onclick: () => go("requirements?show=review") }, "Review values")));
 
   // ---------- trying numbers ----------
+  const send = latest(async next => { views = await evaluateOnly(next); drawDetail(); drawList(); commit(); });
+  function drag(id, size, was, v) { // size and was are in the limit's unit, the item may use another
+    const item = state.byId.get(id), w = trial.find(x => x.req_id === id), own = Number(w ? w.new_value : item.value) / (was || 1);
+    if (!was || !Number.isFinite(own)) return;
+    const step = stepFor(v.limit_number * own), value = String(+(Math.round(size * own / step) * step).toFixed(6));
+    if (Number(value) <= 0) return;
+    ++turn;
+    trial = [...trial.filter(x => x.req_id !== id), ...(Number(value) === Number(item.value) && (!w || w.unit === item.unit) ? [] : [{ req_id: id, new_value: value, unit: w ? w.unit : item.unit }])];
+    send(trial);
+  }
   const commit = later(() => { if (JSON.stringify(trial) !== JSON.stringify(state.project.what_if)) change(p => { p.what_if = trial; }); }, 450);
   async function type(item, input) {
     const m = /^([-+]?(?:\d[\d,]*\.?\d*|\.\d+))\s*(.*)$/.exec(input.value.trim()), mine = ++turn;

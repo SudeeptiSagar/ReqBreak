@@ -2,7 +2,7 @@ import { h, count, sign } from "./ui.js";
 import { state, byRoom, viewOf, rowOfItem } from "./store.js";
 import { go, route } from "./app.js";
 
-const MOST_NODES = 12, W = 1120, BOX = 46, GAP = 12, TOP = 34;
+const MOST_NODES = 12, W = 1120, BOX = 54, GAP = 16, TOP = 40;
 const COLS = [{ x: 0, w: 290 }, { x: 395, w: 330 }, { x: 830, w: 290 }];
 const cut = (s, n) => s.length > n ? s.slice(0, n - 1).trimEnd() + "\u2026" : s;
 
@@ -84,7 +84,7 @@ function draw(columns, edges) {
       const open = () => n.to && go(n.to);
       boxes.push(h("svg:g", { class: ["node", n.bad && "bad", n.main && "main", n.plain && "plain"].filter(Boolean).join(" "), "data-id": n.id, transform: `translate(${x},${y})`, tabindex: n.to ? 0 : null, role: n.to ? "link" : null, "aria-label": `${n.title}. ${n.sub}`, onclick: open, onkeydown: e => { if (e.key === "Enter") open(); },
         onmouseenter: () => light(n.id), onmouseleave: () => light(null), onfocus: () => light(n.id), onblur: () => light(null) },
-        h("svg:title", {}, `${n.title}. ${n.sub}`), h("svg:rect", { width: w, height: BOX, rx: 3 }), h("svg:text", { x: 13, y: n.sub ? 19 : 28 }, cut(n.title, Math.floor(w / 7.6))), n.sub && h("svg:text", { class: "sub", x: 13, y: 36 }, cut(n.sub, Math.floor(w / 6.7)))));
+        h("svg:title", {}, `${n.title}. ${n.sub}`), h("svg:rect", { width: w, height: BOX, rx: 6 }), h("svg:text", { x: 16, y: n.sub ? 23 : 32 }, cut(n.title, Math.floor(w / 7.6))), n.sub && h("svg:text", { class: "sub", x: 16, y: 42 }, cut(n.sub, Math.floor(w / 6.7)))));
     });
   });
   const spread = (list, e, end) => { const n = list.indexOf(e); return BOX * (n + 1) / (list.length + 1); };
