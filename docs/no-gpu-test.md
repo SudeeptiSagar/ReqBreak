@@ -20,7 +20,13 @@ Tested on 25 Dec 2026 on the second laptop: Intel i7-10610U, 16 GB RAM, no NVIDI
 | Change the sensor from 5 ms to 7 ms | 21 ms, over by 1 ms, on the budget, the map and the report |
 | Refresh the page | Project and trial value kept |
 | Open a saved project; refuse a damaged one, a damaged PDF and a non-PDF | Passed, with clear messages |
-| Web addresses outside this computer used by the pages | None found. We did not switch the internet off |
+| Web addresses outside this computer used by the pages | None found |
+
+## Working offline
+
+We ran `app.py` with every connection and name lookup outside this computer refused and logged. The sample project, a budget, the map, the requirements table, the font and comparing two versions all worked. The app tried to reach only `127.0.0.1`, and the browser asked only this computer for files. The laptop's own Wi-Fi stayed on, and Ollama was not covered by the block.
+
+## Speed of the model
 
 Naming with `qwen3:4b` runs in the background. It took about 10 s for each of 8 short sentences, and 13 to 16 s for each of 3 longer ones. `1999 - tcs.pdf` has 102 sentences with a value, so its names would take roughly 25 minutes. The values can be reviewed straight away.
 
