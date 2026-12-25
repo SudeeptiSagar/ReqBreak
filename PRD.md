@@ -301,4 +301,3 @@ Python 3.11 or newer, Starlette, pypdfium2, Pint, Pydantic, pytest, Ollama. A pr
 | Too much for one day | Behind-schedule check at 15:00, and the cut order in section 10 |
 | Merge conflicts | Separate folders, frozen schema, two merge points |
 | PDF rights | Do not commit PURE PDFs. The Zenodo record is marked CC BY 4.0, but the documents come from many owners |
-| Hackathon ownership | Check the rules before promoting a public repo |
