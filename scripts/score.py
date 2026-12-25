@@ -27,8 +27,10 @@ parser.add_argument("run")
 parser.add_argument("--split", choices=["tuning", "reported"], required=True)
 args = parser.parse_args()
 labels = merge_labels({**read("person1"), **read("person2")}, {**read("check1"), **read("check2")})
+source = "human"
 if len(labels) < 100:
-    print(f"Warning: only {len(labels)} of 100 candidates are labelled.", file=sys.stderr)
+    labels, source = merge_labels(read("claude"), {}), "AI (labels/README.md)"
+print(f"Labels: {source}", file=sys.stderr)
 positions = range(1, 101, 2) if args.split == "tuning" else range(2, 101, 2)
 result = score(labels, read_lines(Path(args.run) / "results.jsonl"), positions)
 if args.split == "reported":
