@@ -13,6 +13,9 @@ Engineering specs are full of numbers that depend on each other. If a sensor get
 
 - **Nothing counts until you accept it.** Code finds the numbers, a local model names them, and every value shows its page and quote.
 - **Plain code does the maths.** Exact numbers, mixed units, no rounding.
+- **It follows the change.** If a budget breaks, ReqBreak shows which limit would have to move, which budgets that reaches, and which linked requirements to read again.
+- **It suggests repairs.** Small number changes that bring a broken budget back within its limit. Each one is checked by the same maths before you see it.
+- **It shows the real page.** Open the PDF page with the sentence marked, on a computer or a phone.
 - **It handles long documents.** 1,167 requirements open in about a second, and no chart draws more than a screenful.
 - **It flags wording nobody can test,** such as "faster", "easy" or "TBD", and asks the question you need to answer.
 - **It runs on your computer.** When you run it yourself, your documents never leave it.
@@ -58,8 +61,9 @@ For documents without numbered chapters, `ollama pull all-minilm` (46 MB) also g
 
 1. **Add a PDF** with selectable text. You can also type values by hand or import a CSV.
 2. **Requirements:** check each value against its sentence, then accept, edit or reject it. Unclear wording is marked. Keys: `j` and `k` move, `a` accepts, `r` rejects, `x` selects, `/` searches.
-3. **Budgets:** use a suggested formula, or choose the parts and the limit yourself. Type another number to see at once what breaks, and how far each part can go.
-4. **Map:** see which parts feed which budgets, and the limit each one must meet.
+   **See it on page** opens the PDF at the marked sentence. **Type** is a guess from our own small model, and you can change it.
+3. **Budgets:** use a suggested formula, or choose the parts and the limit yourself. Type another number to see at once what breaks, how far the change travels, and **ways to fix it**.
+4. **Map:** see which parts feed which budgets, and the limit each one must meet. **Linked requirements** shows which requirements need each other. Press **Find links** to get suggestions, then accept or reject them. References such as "see SRS-159" and repeated sentences are found without a model. The rest need Ollama.
 5. **Compare:** add a newer version of the PDF to see what changed and which budgets it would break.
 6. **File:** save the project, or download a report with every calculation and source.
 
@@ -88,6 +92,11 @@ We wrote both sample PDFs, so they are easy cases. We have not measured how good
 
 ## Known limits
 
+- Links are suggestions. Many are wrong and some are missed, so only accepted ones count.
+- The online version has no model, so there it only finds links the authors wrote themselves and repeated sentences. You can always add a link by hand.
+- Repairs know the numbers, not the engineering. A 2% lighter camera may not exist.
+- Marked pages need the PDF in this browser. If you open a saved project somewhere else, choose the PDF again.
+
 - PDFs need selectable text. Scans do not work.
 - Only numbers followed by a known unit are found. Numbers written as words, and counts such as "1000 users", are missed.
 - Wording flags come from a list of words and patterns. They miss some problems, and some flagged words are fine in context. You can dismiss them.
@@ -110,7 +119,7 @@ python -m pytest
 python scripts/overnight_cpu.py --engine-only
 ```
 
-The last two run all tests and check 10,000 budgets. The code is in `reqbreak/`: `extract/` reads PDFs, `engine/` does the maths, `web/` is the server and the finished screens, and `schema.py` is the data format. See [PRD.md](PRD.md) for the design and [docs/extraction.md](docs/extraction.md) for the extraction runs.
+The last two run all tests and check 10,000 budgets. The code is in `reqbreak/`: `extract/` reads PDFs, `engine/` does the maths, `links.py`, `chain.py`, `fixes.py` and `types.py` are the links, chain reaction, repairs and requirement types, `web/` is the server and the finished screens, and `schema.py` is the data format. See [PRD.md](PRD.md) for the design and [docs/extraction.md](docs/extraction.md) for the extraction runs.
 
 The screens are written in `frontend/` with Next.js, anime.js and React Bits, and the built files are kept in `reqbreak/web/static/`, so you only need Node to change them:
 
@@ -122,4 +131,4 @@ npm run build
 
 ## Licence
 
-[MIT](LICENSE). The PURE documents belong to their owners and are not included here.
+[MIT](LICENSE). The PURE documents belong to their owners and are not included here. The requirement type model was trained on the [PROMISE NFR data set](https://doi.org/10.5281/zenodo.268542) (CC BY 4.0).

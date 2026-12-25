@@ -287,6 +287,18 @@ Never cut: the engine tests, the review step, manual entry, the dependency graph
 
 **Also changed on 25 December 2026:** those screens were rebuilt with Next.js, anime.js and React Bits (`frontend/`). They are exported as plain files into `reqbreak/web/static/`, so running ReqBreak still needs only Python.
 
+**Added on 25 December 2026, after the first version was finished.** The rule is the same: a model suggests, a person confirms, plain code calculates.
+
+| Feature | How it works | Code |
+|---|---|---|
+| Links between requirements | Written references and repeated sentences are found by code. For the rest, shared rare words and meaning vectors pick 8 likely partners, the local model rates each pair, and code drops any link whose quoted words are not in the text | `links.py` |
+| Chain reaction | A broken limit that is part of another budget is moved, and that budget is checked too. Accepted links are followed in the same way | `chain.py` |
+| Repairs | Exact maths, rounded to the safe side, then checked by the engine | `fixes.py` |
+| Real PDF page | The browser draws the page and marks the sentence. The PDF stays in the browser | `frontend/lib/page.worker.js` |
+| Requirement types | A small model we trained on the PROMISE NFR data set. It stays silent when it is not sure | `types.py` |
+
+These need two additions to the shared data format. Both are optional, so older projects still open: `links` in the project (`a` needs `b`, or they conflict or repeat, with `quote`, `found_by` and `status`), and `type` in a statement, set only when a person chooses it. Person 2 should check both.
+
 **Hosting:** the public version runs on Vercel, which limits uploads to 4.5 MB and keeps nothing between requests. So there the browser reads the PDF with PDFium and sends only the packed text to `/api/read`, which answers in one go.
 
 Python 3.11 or newer, Starlette, pypdfium2, Pint, Pydantic, pytest, Ollama. A project is saved as one JSON file. No database, no LangChain. Docker is only for hosting.
