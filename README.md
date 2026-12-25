@@ -2,6 +2,8 @@
 
 **Change one requirement and see what breaks, by how much, with the calculation and source page.**
 
+**[Try it online: reqbreak.vercel.app](https://reqbreak.vercel.app)**
+
 ![Changing the flight computer from 6 ms to 14 ms puts the response time over its limit by 6 ms](docs/demo.gif)
 
 Engineering specs are full of numbers that depend on each other. If a sensor gets slower, is the whole system still within its limit? ReqBreak reads the numbers from your PDF, lets you confirm them, and does the maths.
@@ -96,7 +98,7 @@ We wrote both sample PDFs, so they are easy cases. We have not measured how good
 
 ## Put it on a server
 
-ReqBreak is ready for [Vercel](https://vercel.com). In this folder, run `npx vercel login` once, then `npx vercel --prod`. On a hosted site your browser reads the PDF itself, so the PDF never leaves your device: only its text is sent, and it is not kept. There is no local model there, so names are rougher.
+The public site, [reqbreak.vercel.app](https://reqbreak.vercel.app), runs on Vercel. To update it, run `npx vercel login` once in this folder, then `npx vercel --prod`. On a hosted site your browser reads the PDF itself, so the PDF never leaves your device: only its text is sent, and it is not kept. There is no local model there, so names are rougher.
 
 The `Dockerfile` runs ReqBreak without a model. To host it another way, add `--host 0.0.0.0`: without that, only the computer it runs on can open it. Uploaded PDFs are read in memory, kept for at most an hour, and never written to disk. There are no accounts: each person's project stays in their own browser.
 
