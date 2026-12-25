@@ -1,0 +1,12 @@
+[server]
+address = "localhost"
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+# Streamlit's default accent is red. Here red only ever means "broken".
+primaryColor = "#2563eb"
+
+[client]
+toolbarMode = "minimal"
