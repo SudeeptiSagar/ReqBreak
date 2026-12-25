@@ -1,16 +1,18 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore, state, change, patchItems, api, rowOfItem, go, route } from "../lib/store";
-import { count, OPS, rule, dialog, KINDS } from "../lib/ui";
+import { count, OPS, rule, dialog, KINDS, TYPES } from "../lib/ui";
 import { arrange, setRows } from "../lib/field";
 import { setMood, useEntrance } from "../lib/motion";
 import { ask } from "./Layers";
+import { LinksOf } from "./Links";
+import { showPage } from "./Page";
 
 const HEIGHT = 60;
-const SHOWS = [["all", "All", () => true], ["review", "To review", r => r.review], ["unclear", "Unclear", r => r.flags.length > 0], ["values", "With values", r => r.live.length > 0], ["conflict", "Conflicts", r => r.clash.length > 0]];
+const SHOWS = [["all", "All", () => true], ["review", "To review", r => r.review], ["unclear", "Unclear", r => r.flags.length > 0], ["values", "With values", r => r.live.length > 0], ["conflict", "Conflicts", r => r.clash.length > 0], ["linked", "Linked", r => r.links.length > 0]];
 const lead = r => { const at = r.statement?.ref ? r.text.indexOf(r.ref) : -1; return at < 0 || at > 3 ? 0 : at + r.ref.length + /^[\s\]):.]*/.exec(r.text.slice(at + r.ref.length))[0].length; };
 const standing = r => r.broken ? ["In a broken budget", "Breaks", 1] : r.clash.length ? ["Possible conflict", "Conflict", 1] : r.review ? ["To review", "To review"] : r.live.length ? ["Accepted", "Accepted"] : r.items.length ? ["Rejected", "Rejected"] : ["", ""];
-const fromRoute = at => { const get = k => at.query.get(k) || ""; return { show: get("show") || "all", kind: get("kind"), q: get("q"), group: get("group") }; };
+const fromRoute = at => { const get = k => at.query.get(k) || ""; return { show: get("show") || "all", kind: get("kind"), q: get("q"), group: get("group"), type: get("type") }; };
 
 export default function Requirements() {
   const { snap } = useStore(), at = route(), [see, setSee] = useState(() => fromRoute(at)), [current, setCurrent] = useState(at.id || null), [checked, setChecked] = useState(() => new Set());
@@ -19,7 +21,7 @@ export default function Requirements() {
   useEffect(() => { setMood("dusk"); arrange("sea", { alpha: .28 }); }, []);
   // A link inside the app sets the filters, or picks one requirement.
   const seen = useRef(at.key);
-  useEffect(() => { if (seen.current === at.key) return; seen.current = at.key; if (at.id) { if (!snap.rows.some(r => r.id === at.id && passes(r, see))) setSee({ show: "all", kind: "", q: "", group: "" }); jump.current = "middle"; setCurrent(at.id); setSheet(true); } else { setSheet(false); setSee(fromRoute(at)); setCurrent(null); setChecked(new Set()); if (scroll.current) scroll.current.scrollTop = 0; } }, [at.key]);
+  useEffect(() => { if (seen.current === at.key) return; seen.current = at.key; if (at.id) { if (!snap.rows.some(r => r.id === at.id && passes(r, see))) setSee({ show: "all", kind: "", q: "", group: "", type: "" }); jump.current = "middle"; setCurrent(at.id); setSheet(true); } else { setSheet(false); setSee(fromRoute(at)); setCurrent(null); setChecked(new Set()); if (scroll.current) scroll.current.scrollTop = 0; } }, [at.key]);
 
   const rows = useMemo(() => snap.rows.filter(r => passes(r, see)), [snap.rows, see]);
   const found = rows.findIndex(r => r.id === current), n = found >= 0 ? found : Math.min(spot.current, rows.length - 1), row = rows[n];
@@ -47,7 +49,7 @@ export default function Requirements() {
     else if (row && (e.key === "x" || e.key === " ")) { e.preventDefault(); tick(row.id); }
     else if (row?.items.length && (e.key === "a" || e.key === "r")) { const status = e.key === "a" ? "accepted" : "rejected"; change(p => patchItems(p, row.items.map(i => i.id), { status }), `${row.ref} ${status}`); }
   }
-  const groups = useMemo(() => [...new Set(snap.rows.map(r => r.groupName))], [snap.rows]), tally = useMemo(() => { const base = snap.rows.filter(r => passes(r, { ...see, show: "all", kind: "" })); return SHOWS.map(s => base.filter(s[2]).length); }, [snap.rows, see]);
+  const groups = useMemo(() => [...new Set(snap.rows.map(r => r.groupName))], [snap.rows]), types = useMemo(() => Object.keys(TYPES).filter(t => snap.rows.some(r => r.type === t)), [snap.rows]), tally = useMemo(() => { const base = snap.rows.filter(r => passes(r, { ...see, show: "all", kind: "" })); return SHOWS.map(s => base.filter(s[2]).length); }, [snap.rows, see]);
   const values = picked.flatMap(r => r.items), act = (status, word) => { const ids = values.filter(i => i.status !== status).map(i => i.id); setChecked(new Set()); if (ids.length) change(p => patchItems(p, ids, { status }), `${count(ids.length, "value")} ${word}`); };
   const rename = async () => { const name = await ask("Rename group", see.group), old = see.group; if (name) { setSee({ ...see, group: name }); change(p => { p.groups = p.groups.map(g => g.name === old ? { ...g, name } : g); }, "Group renamed"); } };
   const done = see.show === "review" && !see.q && !see.group;
@@ -58,10 +60,11 @@ export default function Requirements() {
           <div className="filters" role="group" aria-label="Show">{SHOWS.map(([key, title], i) => <button key={key} aria-pressed={see.show === key} onClick={() => filter({ show: key, kind: "" })}>{title}<small>{tally[i].toLocaleString("en")}</small></button>)}</div>
           {see.show === "unclear" && <select aria-label="Kind of problem" value={see.kind} onChange={e => filter({ kind: e.target.value })}><option value="">Every problem</option>{Object.entries(KINDS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}
           <select aria-label="Group" value={see.group} onChange={e => filter({ group: e.target.value })}><option value="">All groups</option>{groups.map(g => <option key={g} value={g}>{g}</option>)}</select>
+          {types.length > 0 && <select aria-label="Type" value={see.type || ""} onChange={e => filter({ type: e.target.value })}><option value="">All types</option>{types.map(t => <option key={t} value={t}>{TYPES[t]}</option>)}</select>}
           {see.group && snap.project.groups.some(g => g.name === see.group) && <button className="link" onClick={rename}>Rename group</button>}</>}</div>
       <div className="grid header"><input type="checkbox" aria-label="Select every row shown" checked={picked.length > 0 && picked.length === rows.length} ref={el => { if (el) el.indeterminate = picked.length > 0 && picked.length < rows.length; }} onChange={e => setChecked(new Set(e.target.checked ? rows.map(r => r.id) : []))} /><span className="h-id">Number</span><span>Requirement</span><span>Value</span><span className="g-col h-words">Unclear words</span><span className="h-st">Status</span></div>
       <div className="scroll" ref={scroll} tabIndex={0} role="listbox" aria-label="Requirements" aria-activedescendant={row ? "row-" + row.id : undefined} onScroll={look} onKeyDown={keys}><div className="spacer" style={{ height: rows.length * HEIGHT }}>
-        {!rows.length && <div className="empty"><h2>{done ? "Everything is reviewed" : "Nothing matches"}</h2><p>{done ? "Every value has been accepted or rejected." : "Try another word, or show all groups."}</p><div className="row">{done ? <button className="btn main" onClick={() => go("budgets")}>Go to budgets</button> : <button className="btn" onClick={() => filter({ show: "all", kind: "", q: "", group: "" })}>Show everything</button>}</div></div>}
+        {!rows.length && <div className="empty"><h2>{done ? "Everything is reviewed" : "Nothing matches"}</h2><p>{done ? "Every value has been accepted or rejected." : "Try another word, or show all groups."}</p><div className="row">{done ? <button className="btn main" onClick={() => go("budgets")}>Go to budgets</button> : <button className="btn" onClick={() => filter({ show: "all", kind: "", q: "", group: "", type: "" })}>Show everything</button>}</div></div>}
         {rows.slice(win[0], win[1]).map((r, i) => { const st = standing(r); return <div key={r.id} className="grid line" id={"row-" + r.id} role="option" aria-selected={r.id === row?.id} aria-setsize={rows.length} aria-posinset={win[0] + i + 1} style={{ top: (win[0] + i) * HEIGHT }} onClick={e => { if (e.target.type !== "checkbox") pick(r.id); }}>
           <input type="checkbox" tabIndex={-1} checked={checked.has(r.id)} aria-label={`Select ${r.ref}`} onChange={() => tick(r.id)} /><span className="id">{r.ref}</span><span title={r.text}>{r.text.slice(lead(r))}</span><span className="val" title={r.value}>{r.value}</span><span className="g-col words-cell">{[...new Set(r.flags.map(f => f.kind === "several" ? "several in one" : f.words))].join(", ")}</span><span className={"st" + (st[2] ? " bad" : "")} title={st[0]}>{st[1]}</span></div>; })}
       </div></div>
@@ -70,7 +73,7 @@ export default function Requirements() {
     <aside className={"side glass" + (sheet ? " up" : "")} aria-label="Selected requirement" ref={side} data-in><button className="btn shut" onClick={() => setSheet(false)}>Close</button>{row ? <Panel key={row.id} row={row} snap={snap} /> : <p className="quiet">Select a requirement to see its source.</p>}</aside>
   </div>;
 }
-const passes = (r, s) => SHOWS.find(x => x[0] === s.show)[2](r) && (!s.kind || r.flags.some(f => f.kind === s.kind)) && (!s.group || r.groupName === s.group) && (!s.q || r.find.includes(s.q.toLowerCase()));
+const passes = (r, s) => SHOWS.find(x => x[0] === s.show)[2](r) && (!s.kind || r.flags.some(f => f.kind === s.kind)) && (!s.group || r.groupName === s.group) && (!s.type || r.type === s.type) && (!s.q || r.find.includes(s.q.toLowerCase()));
 
 function move(picked, after) {
   const ids = new Set(picked.filter(r => r.statement).map(r => r.id)), groups = state.project.groups;
@@ -94,10 +97,13 @@ function Panel({ row, snap }) {
   const own = fn => p => { p.statements = p.statements.map(s => s.id === row.id ? fn(s) : s); };
   return <div className="panel">
     <p className="small quiet"><b>{row.ref}</b>{row.doc ? ` \u00b7 ${row.doc}, page ${row.page}` : ` \u00b7 ${row.groupName}`}</p><p className="quote">{text}</p>
+    {row.doc && row.page && <button className="btn" onClick={() => showPage({ doc: row.doc, page: row.page, text: row.text })}>See it on page {row.page}</button>}
     {row.statement && p.groups.length > 0 && <label className="field">Group<select value={row.group || ""} onChange={e => { const group = e.target.value; change(own(s => ({ ...s, group })), "Moved"); }}>{p.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
+    {row.statement && <label className="field">{row.type && !row.statement.type ? "Type, a guess" : "Type"}<select value={row.type} onChange={e => { const type = e.target.value || null; change(own(s => ({ ...s, type })), "Type changed"); }}><option value="">Not sure</option>{Object.entries(TYPES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>}
     {row.flags.length > 0 && <section><h3>Unclear wording</h3>{row.flags.map(f => <div key={f.kind + f.start} className="ask"><b>{f.kind === "several" ? KINDS.several : `\u201c${f.words}\u201d`}</b><p>{f.ask}</p><button className="link small quiet" onClick={() => change(own(s => ({ ...s, ignored: [...s.ignored, `${f.kind}:${f.words.toLowerCase()}`] })), "Flag dismissed")}>Dismiss</button></div>)}</section>}
     {row.items.length > 0 && <section><h3>{row.items.length === 1 ? "Value" : "Values"}</h3>{row.items.map(i => <Value key={[i.id, i.name, i.op, i.value, i.unit].join()} item={i} />)}</section>}
     {row.clash.length > 0 && <section><h3>Possible conflict</h3>{row.clash.map(c => { const other = snap.byId.get(c.other), to = rowOfItem(c.other), r = snap.rows.find(x => x.id === to); return <div key={c.other} className="ask"><b>{c.why}</b><p><button className="link" onClick={() => go("requirements/" + to)}>{r.ref}: {rule(other)}</button>. {r.text}</p></div>; })}</section>}
+    <LinksOf row={row} snap={snap} />
     {uses.length > 0 && <section><h3>Used in</h3>{uses.map(b => <p key={b.id}><a className="link" href={"#/budgets/" + b.id}>{b.name}</a> <span className="quiet">{snap.result.budgets.find(x => x.id === b.id).message}</span></p>)}</section>}
   </div>;
 }

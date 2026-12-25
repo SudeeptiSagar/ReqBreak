@@ -54,14 +54,14 @@ export const asForm = (file, fields = {}) => {
 
 // ---------- saving in the browser ----------
 const db = typeof indexedDB === "undefined" ? Promise.reject() : new Promise((resolve, reject) => {
-  const open = indexedDB.open("reqbreak", 1);
-  open.onupgradeneeded = () => open.result.createObjectStore("projects");
-  open.onsuccess = () => resolve(open.result);
+  const open = indexedDB.open("reqbreak", 2);
+  open.onupgradeneeded = () => { for (const name of ["projects", "files"]) if (!open.result.objectStoreNames.contains(name)) open.result.createObjectStore(name); };
+  open.onsuccess = () => { open.result.onversionchange = () => open.result.close(); resolve(open.result); };
   open.onerror = () => reject(open.error);
 });
 db.catch(() => {});
-async function keep(mode, use) {
-  const store = (await db).transaction("projects", mode).objectStore("projects");
+async function keep(mode, use, name = "projects") {
+  const store = (await db).transaction(name, mode).objectStore(name);
   return new Promise((resolve, reject) => { const r = use(store); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
 }
 let warned = false;
@@ -70,6 +70,17 @@ const save = later(async () => {
   catch { if (!warned) note("This browser cannot keep your project. Use File, then Save project file.", { bad: true }); warned = true; }
 }, 250);
 export const load = () => keep("readonly", s => s.get("current")).catch(() => null);
+
+// The PDFs themselves, so a page can be shown again. They stay in this browser.
+export const keepFile = (name, file) => keep("readwrite", s => s.put(file, name), "files").catch(() => {});
+const forgetFiles = () => keep("readwrite", s => s.clear(), "files").catch(() => {});
+const SAMPLES = ["drone.pdf", "demo.pdf", "drone_v2.pdf"];
+export async function fileOf(name) {
+  const mine = await keep("readonly", s => s.get(name), "files").catch(() => null);
+  if (mine || !SAMPLES.includes(name)) return mine || null;
+  const reply = await fetch("/samples/" + name).catch(() => null);
+  return reply?.ok ? reply.blob() : null;
+}
 
 // ---------- changing the project ----------
 const history = [];
@@ -96,7 +107,7 @@ export function background(edit) {
   return refresh();
 }
 export function setProject(project) {
-  history.length = 0;
+  history.length = 0; forgetFiles();
   state.project = project;
   state.comparison = null;
   return refresh();
@@ -126,9 +137,11 @@ export async function refresh() {
 // Only the numbers used in budgets are sent, so typing stays instant in a huge project.
 export async function evaluateOnly(whatIf) {
   const p = state.project, used = new Set(p.budgets.flatMap(b => [...b.terms, b.limit]));
-  const reply = await api("/api/evaluate", { items: p.items.filter(i => used.has(i.id)), budgets: p.budgets, what_if: whatIf });
-  return reply.budgets;
+  const links = linksOf(p).filter(x => x.status === "accepted"), ends = new Set(links.flatMap(x => [x.a, x.b]));
+  return api("/api/evaluate", { items: p.items.filter(i => used.has(i.id)), budgets: p.budgets, what_if: whatIf, links, statements: [...ends].map(id => ({ id, doc: "-", page: 1, text: "" })) });
 }
+export const linksOf = p => p.links || []; // projects saved before links existed have none
+export const samePair = (x, y) => x.a === y.a && x.b === y.b || x.a === y.b && x.b === y.a;
 
 // One row per requirement sentence, plus one per number that has no sentence (typed or from CSV).
 function buildRows(p, r) {
@@ -144,14 +157,17 @@ function buildRows(p, r) {
       text: s ? s.text : first.quote || first.name, group: s ? s.group : null,
       groupName: s ? groups.get(s.group) || "No group" : first.source === "csv" ? "From CSV" : first.source === "pdf" ? "No group" : "Added by hand",
       doc: s ? s.doc : first.doc, page: s ? s.page : first.page,
-      review: mine.some(i => i.status === "suggested"), broken: live.some(i => broken.has(i.id)),
+      type: s ? s.type || r.types?.[s.id] || "" : "", review: mine.some(i => i.status === "suggested"), broken: live.some(i => broken.has(i.id)),
       clash: live.flatMap(i => clash.get(i.id) || []), value: live.map(i => `${i.op === "==" ? "" : ({ "<=": "\u2264 ", ">=": "\u2265 " })[i.op] || i.op + " "}${i.value} ${i.unit}`).join(", ") };
   };
-  const known = new Set(p.statements.map(s => s.id));
+  const known = new Set(p.statements.map(s => s.id)), near = new Map();
+  for (const link of linksOf(p)) if (link.status !== "rejected" && known.has(link.a) && known.has(link.b)) for (const id of [link.a, link.b]) near.set(id, [...near.get(id) || [], link]);
   const rows = [...p.statements.map(s => make(s.id, s, items.get(s.id) || [])),
     ...p.items.filter(i => !known.has(i.statement)).map(i => make(i.id, null, [i]))];
+  for (const row of rows) row.links = near.get(row.id) || [];
+  const rowById = new Map(rows.map(r => [r.id, r]));
   for (const row of rows) row.find = `${row.ref} ${row.text} ${row.items.map(i => i.name).join(" ")} ${row.value}`.toLowerCase();
-  return { rows, known, byId: new Map(p.items.map(i => [i.id, i])) };
+  return { rows, rowById, known, byId: new Map(p.items.map(i => [i.id, i])) };
 }
 export const viewOf = id => state.snap.result.budgets.find(b => b.id === id);
 export const rowOfItem = id => { const i = state.snap.byId.get(id); return i && (state.snap.known.has(i.statement) ? i.statement : i.id); };

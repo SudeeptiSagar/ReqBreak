@@ -8,6 +8,8 @@ const count = (n, one) => `${n.toLocaleString("en")} ${n === 1 ? one : one + "s"
 // Works out what the map shows, without drawing it. Never more than 12 boxes in a column.
 // snap is { project, rows, byId }, views are the calculated budgets. No id means the whole project.
 export function mapModel({ project: p, rows, byId }, views, id, byRoom, rowOfItem) {
+if (id === "links") return linked(p, rows); // requirements instead of budgets
+if (rows.some(r => r.id && r.id === id && r.statement)) return around(p, rows, id);
 const viewOf = b => views.find(v => v.id === b), state = { rows, byId };
 const real = p.budgets.filter(b => b.confirmed && viewOf(b.id).total), budget = real.find(b => b.id === id);
 if (!real.length) return null;
@@ -62,6 +64,31 @@ function one(p, budget, real) {
 }
 
 return budget ? one(p, budget, real) : whole(p, real);
+}
+
+const card = (r, before = "", extra = {}) => ({ id: r.id, title: r.ref, sub: before + r.text.replace(r.ref, "").trim(), bad: r.broken, to: "map/" + r.id, ...extra });
+const agreed = p => (p.links || []).filter(x => x.status === "accepted");
+
+// Requirements that others need, then the ones that feel a change first, then the next ones.
+function linked(p, rows) {
+  const by = new Map(rows.map(r => [r.id, r])), links = agreed(p).filter(x => x.kind === "depends" && by.has(x.a) && by.has(x.b));
+  if (!links.length) return null;
+  const needers = new Map(), needs = new Set();
+  for (const x of links) { needers.set(x.b, [...needers.get(x.b) || [], x.a]); needs.add(x.a); }
+  const most = ids => [...ids].sort((a, b) => (needers.get(b)?.length || 0) - (needers.get(a)?.length || 0)), taken = new Set();
+  const take = ids => { const now = most(new Set(ids.filter(i => !taken.has(i)))).slice(0, MOST_NODES); now.forEach(i => taken.add(i)); return now; };
+  const roots = [...needers.keys()].filter(i => !needs.has(i)), one = take(roots.length ? roots : [...needers.keys()]), two = take(one.flatMap(i => needers.get(i) || [])), three = take(two.flatMap(i => needers.get(i) || []));
+  const edges = links.filter(x => one.includes(x.b) && two.includes(x.a) || two.includes(x.b) && three.includes(x.a)).map(x => ({ from: x.b, to: x.a, bad: false }));
+  const total = new Set(links.flatMap(x => [x.a, x.b])).size, left = total - taken.size;
+  return { all: true, title: "What needs what", lead: `${count(links.length, "confirmed link")} between ${count(total, "requirement")}. A change on the left travels to the right.${left ? ` The ${left} least connected are not drawn.` : ""}`,
+    ...draw([["Others need these", one.map(i => card(by.get(i)))], ["They feel a change first", two.map(i => card(by.get(i)))], ["Then these", three.map(i => card(by.get(i)))]].map(([t, n]) => [n.length ? t : "", n]), edges) };
+}
+function around(p, rows, id) {
+  const by = new Map(rows.map(r => [r.id, r])), me = by.get(id), mine = agreed(p).filter(x => (x.a === id || x.b === id) && by.has(x.a) && by.has(x.b));
+  const left = mine.filter(x => x.kind === "depends" && x.a === id).slice(0, MOST_NODES).map(x => card(by.get(x.b))), other = x => by.get(x.a === id ? x.b : x.a);
+  const right = [...mine.filter(x => x.kind !== "depends").map(x => card(other(x), x.kind === "conflict" ? "Conflicts: " : "Same: ", { bad: x.kind === "conflict" })), ...mine.filter(x => x.kind === "depends" && x.b === id).map(x => card(by.get(x.a)))].slice(0, MOST_NODES);
+  return { requirement: id, all: true, title: me.ref, bad: false, lead: me.text.replace(me.ref, "").trim(),
+    ...draw([[left.length ? "It needs" : "", left], ["Requirement", [card(me, "", { main: true, bad: false, to: "requirements/" + id })]], [right.length ? "These need it" : "", right]], [...left.map(n => ({ from: n.id, to: id })), ...right.map(n => ({ from: id, to: n.id, bad: n.bad }))]) };
 }
 
 function draw(columns, edges) {

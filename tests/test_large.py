@@ -130,4 +130,5 @@ def test_document_numbers_and_phrases_are_not_values(monkeypatch):
 
 
 def test_empty_project():
-    assert analyse(Project()) == {"budgets": [], "flags": {}, "conflicts": [], "ideas": []}
+    assert analyse(Project()) == {"budgets": [], "flags": {}, "conflicts": [], "ideas": [],
+                                  "chain": {"budgets": [], "moved": [], "texts": []}, "types": {}}

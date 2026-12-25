@@ -63,6 +63,28 @@ UNCLEAR = [  # (text, the flag it must raise)
     ("The {p} shall log faults and shall alert the operator.", "several"),
     ("The {p} shall resist water, dust, oil, etc.", "open"),
 ]
+# Requirements that only work if others are met: id -> (text, [ids it needs], the words that show it).
+LINKED = {
+    "COM-005": ("The control radio shall tell the flight computer when the radio link is lost.", [], ""),
+    "PWR-022": ("The battery monitor shall send a reserve warning when the main battery reaches its reserve level.", [], ""),
+    "SAF-014": ("The fault monitor shall report a fault when the flight computer does not respond in time.", ["FLT-003"], "flight computer does not respond in time"),
+    "FLT-006": ("The flight computer shall start the automatic landing when the battery monitor sends a reserve warning.", ["PWR-022"], "sends a reserve warning"),
+    "FLT-038": ("The backup controller shall take over when the fault monitor reports a fault.", ["SAF-014"], "fault monitor reports a fault"),
+    "SAF-004": ("The parachute shall open when the backup controller fails to take over.", ["FLT-038"], "backup controller fails to take over"),
+    "SAF-021": ("The warning horn shall sound when the parachute opens.", ["SAF-004"], "when the parachute opens"),
+    "STO-012": ("The flight recorder shall store every fault that the fault monitor reports.", ["SAF-014"], "every fault that the fault monitor reports"),
+    "GND-023": ("The log viewer shall show the faults stored in the flight recorder.", ["STO-012"], "faults stored in the flight recorder"),
+    "GND-013": ("The alert panel shall show the reserve warning from the battery monitor.", ["PWR-022"], "reserve warning from the battery monitor"),
+    "LND-004": ("The landing light shall switch on when the automatic landing starts.", ["FLT-006"], "when the automatic landing starts"),
+    "CAM-012": ("The camera gimbal shall fold up when the automatic landing starts.", ["FLT-006"], "when the automatic landing starts"),
+    "LND-011": ("The ground sensor shall tell the flight computer when the drone touches the ground.", [], ""),
+    "PRP-013": ("The rear motor shall stop when the ground sensor reports that the drone touches the ground.", ["LND-011"], "ground sensor reports that the drone touches the ground"),
+    "GND-018": ("The mission editor shall let the operator mark forbidden areas.", [], ""),
+    "SAF-034": ("The geofence checker shall close every forbidden area that the operator marks in the mission editor.", ["GND-018"], "forbidden area that the operator marks in the mission editor"),
+    "NAV-015": ("The route planner shall avoid every area that the geofence checker has closed.", ["SAF-034"], "area that the geofence checker has closed"),
+    "SYS-005": (None, ["COM-005"], "when the radio link is lost"),
+}
+TO_CHECK = {"NAV-015", "SAF-034"}  # left for the visitor to accept
 TIGHT = {("mass", "airframe"): 0, ("power", "camera payload"): 1.7, ("response time", "flight control"): 2,
          ("mass", "camera payload"): -8, ("power", "navigation"): 0.3, ("response time", "radio link"): 4}
 
@@ -128,7 +150,11 @@ def specification(version=1):
               "flag": None, "name": "flight time", "role": None},
              {"id": "SYS-005", "text": "The drone shall land by itself when the radio link is lost for 10 seconds.",
               "flag": None, "name": "radio loss before landing", "role": None}]
-    return [("Complete drone", whole), *chapters]
+    chapters = [("Complete drone", whole), *chapters]
+    for row in (r for _, rows in chapters for r in rows):
+        if row["id"] in LINKED and LINKED[row["id"]][0]:
+            row["text"] = LINKED[row["id"]][0]
+    return chapters
 
 
 def write_pdf(path, version):
@@ -170,7 +196,7 @@ def write_pdf(path, version):
 def project(pdf):
     """Read the PDF with the real reader, then add names, budgets and a few items left to review."""
     from reqbreak.extract.document import group_statements, read_document
-    from reqbreak.schema import Budget, Project
+    from reqbreak.schema import Budget, Link, Project
     statements, items, sections, titles = read_document(pdf.read_bytes(), pdf.name)
     groups = group_statements(statements, sections, titles)
     rows = {r["id"]: r for _, rows in specification() for r in rows}
@@ -189,7 +215,10 @@ def project(pdf):
                 parts.setdefault(row["role"], []).append(item.id)
     budgets = [Budget(id=f"BUD-{n:03d}", name=f"{name.capitalize()} {kind}", terms=parts[kind, name], limit=limit,
                       confirmed=True) for n, ((kind, name), limit) in enumerate(limits.items(), 1) if (kind, name) in parts]
-    return Project(items=items, budgets=budgets, statements=statements, groups=groups)
+    at = {s.ref: s.id for s in statements}
+    links = [Link(a=at[a], b=at[b], kind="depends", quote=quote, found_by="model", status="suggested" if a in TO_CHECK else "accepted")
+             for a, (_, needs, quote) in LINKED.items() for b in needs]
+    return Project(items=items, budgets=budgets, statements=statements, groups=groups, links=links)
 
 
 if __name__ == "__main__":

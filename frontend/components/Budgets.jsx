@@ -11,11 +11,11 @@ const NUMBER = /^([-+]?(?:\d[\d,]*\.?\d*|\.\d+))\s*(.*)$/;
 const newId = () => `BUD-${String(nextNumber(state.project.budgets)).padStart(3, "0")}`;
 
 export default function Budgets() {
-  const { snap } = useStore(), [views, setViews] = useState(snap.result.budgets), [trial, setTrial] = useState(snap.project.what_if), [query, setQuery] = useState(""), turn = useRef(0), dirty = useRef(false), now = useRef(trial);
+  const { snap } = useStore(), [views, setViews] = useState(snap.result.budgets), [chain, setChain] = useState(snap.result.chain), [trial, setTrial] = useState(snap.project.what_if), [query, setQuery] = useState(""), turn = useRef(0), dirty = useRef(false), now = useRef(trial);
   now.current = trial;
   const box = useRef(null), page = useEntrance("budgets");
   // New results replace what is shown, unless a newer try is still on its way.
-  useEffect(() => { if (dirty.current) return; setViews(snap.result.budgets); setTrial(snap.project.what_if); }, [snap]);
+  useEffect(() => { if (dirty.current) return; setViews(snap.result.budgets); setChain(snap.result.chain); setTrial(snap.project.what_if); }, [snap]);
   useEffect(() => { setRows(snap.rows); }, [snap.rows]);
   const known = views.filter(v => snap.project.budgets.some(b => b.id === v.id)), nameOf = id => snap.byId.get(id)?.name || id, budgetOf = id => snap.project.budgets.find(b => b.id === id), ideas = snap.result.ideas;
   const asked = route().id, id = asked && (known.some(v => v.id === asked) || ideas.some(i => "idea-" + i.limit === asked)) ? asked : byRoom(known)[0]?.id || (ideas[0] ? "idea-" + ideas[0].limit : null);
@@ -26,7 +26,7 @@ export default function Budgets() {
 
   // ---------- trying numbers ----------
   const commit = useMemo(() => later(() => { dirty.current = false; const t = now.current; if (JSON.stringify(t) !== JSON.stringify(state.project.what_if)) change(p => { p.what_if = t; }); }, 450), []);
-  const send = useMemo(() => latest(async next => { const got = await evaluateOnly(next); setViews(got); commit(); }), []);
+  const send = useMemo(() => latest(async next => { const got = await evaluateOnly(next); setViews(got.budgets); setChain(got.chain); commit(); }), []);
   const put = next => { turn.current++; dirty.current = true; now.current = next; setTrial(next); send(next).catch(e => note(e.message, { bad: true })); };
   const without = i => now.current.filter(x => x.req_id !== i);
   function drag(itemId, size, was, v) { // size and was are in the limit's unit, the item may use another
@@ -57,16 +57,16 @@ export default function Budgets() {
         {set.length > 0 && <>{(wait.length > 0 || ideas.length > 0) && <h3>Confirmed</h3>}{set.map(row)}</>}{!shown.length && query && <p className="quiet">Nothing matches.</p>}</div></aside>
     <section className={"detail jolt" + (bad ? " broken" : "")} ref={box} data-in>
       {!id ? <Nothing /> : !budget ? <Idea idea={ideas.find(i => "idea-" + i.limit === id)} nameOf={nameOf} snap={snap} /> : !view.total ? <Unfinished budget={budget} view={view} snap={snap} nameOf={nameOf} />
-        : <One key={id} {...{ budget, view, views: known, trial, snap, nameOf, budgetOf, drag, type, keep }} clear={() => put([])} />}
+        : <One key={id} {...{ budget, view, views: known, chain, trial, snap, nameOf, budgetOf, drag, type, keep }} clear={() => put([])} use={changes => put([...now.current.filter(w => !changes.some(c => c.req_id === w.req_id)), ...changes.map(({ old, ...c }) => c)])} />}
     </section>
   </div>;
 }
 
-function One({ budget, view: v, views, trial, snap, nameOf, budgetOf, drag, type, keep, clear }) {
+function One({ budget, view: v, views, chain, trial, snap, nameOf, budgetOf, drag, type, keep, clear, use }) {
   const [lit, setLit] = useState(null), colors = useRef(null), order = useRef(null);
   if (!colors.current) { colors.current = colorsOf(v.parts); order.current = [...v.parts].sort((a, b) => b.number - a.number).map(p => p.id); }
   const ids = [...order.current.filter(i => budget.terms.includes(i)), ...budget.terms.filter(i => !order.current.includes(i))], inRest = new Set(split(v.parts).rest.map(p => p.id)), parts = new Map(v.parts.map(p => [p.id, p])), bad = v.status === "break";
-  const others = views.filter(x => x.id !== budget.id && x.total && x.before.message !== x.message), share = n => `${(100 * n).toFixed(n < .1 || (n > .985 && n < 1.015 && n !== 1) ? 1 : 0)}%`;
+  const share = n => `${(100 * n).toFixed(n < .1 || (n > .985 && n < 1.015 && n !== 1) ? 1 : 0)}%`;
   const line = (itemId, isLimit) => {
     const item = snap.byId.get(itemId), to = rowOfItem(itemId), row = snap.rows.find(r => r.id === to), w = trial.find(x => x.req_id === itemId), p = parts.get(itemId), key = inRest.has(itemId) ? "rest" : itemId, c = colors.current.get(itemId);
     return <tr key={itemId} className={(isLimit ? "limit-row" : "") + (lit === key ? " on" : "")} onMouseEnter={() => setLit(isLimit ? null : key)} onMouseLeave={() => setLit(null)}>
@@ -81,9 +81,38 @@ function One({ budget, view: v, views, trial, snap, nameOf, budgetOf, drag, type
     <div className="tube-space"><Tube view={v} nameOf={nameOf} colors={colors.current} onDrag={drag} lit={lit} onHover={setLit} /></div>
     <p className="quiet hint">Drag the edge of a part to change it, or type a number below.</p>
     <div className="table-wrap parts"><table><thead><tr><th>Part</th><th className="n">Saved</th><th className="n">Try</th><th className="n">Share of limit</th><th className="n">{v.side === "min" ? (bad ? "Must rise to" : "Can drop to") : bad ? "Must drop to" : "Can go up to"}</th><th>Source</th></tr></thead><tbody>{ids.map(i => line(i))}{line(budget.limit, true)}</tbody></table></div>
-    {others.length > 0 && <section className="also"><h2>Your changes also affect</h2>{byRoom(others).map(x => <a key={x.id} className={"margin-row" + (x.status === "break" ? " bad" : "")} href={"#/budgets/" + x.id}><span className="name">{budgetOf(x.id).name}</span><span className="quiet">was {x.before.message}</span><span className="say">{x.message}</span></a>)}</section>}
+    {bad && <Fixes {...{ budget, trial, nameOf, budgetOf, use }} />}
+    {trial.length > 0 && <Chain {...{ budget, views, chain, snap, nameOf, budgetOf }} />}
     <Tools budget={budget} />
   </>;
+}
+// Small repairs, worked out and checked by the engine. Parts that cannot change are left alone.
+function Fixes({ budget, trial, nameOf, budgetOf, use }) {
+  const [found, setFound] = useState(null), [fixed, setFixed] = useState(() => new Set()), mine = useRef(0);
+  useEffect(() => {
+    const turn = ++mine.current, p = state.project, used = new Set(p.budgets.flatMap(b => [...b.terms, b.limit]));
+    api("/api/fixes", { items: p.items.filter(i => used.has(i.id)), budgets: p.budgets, what_if: trial, budget: budget.id, fixed: [...fixed] }).then(r => { if (turn === mine.current) setFound(r.fixes); }, () => { if (turn === mine.current) setFound([]); });
+  }, [trial, budget, fixed]);
+  const lock = id => { const next = new Set(fixed); next.has(id) ? next.delete(id) : next.add(id); setFixed(next); };
+  const title = w => w.kind === "all" ? "Share it between all parts" : w.kind === "limit" ? "Move the limit" : w.kind === "two" ? "Share it between the two biggest" : `Change only ${nameOf(w.changes[0].req_id)}`;
+  if (!found) return null;
+  return <section className="also fixes"><h2>Ways to fix it</h2>
+    {found.map(w => <div key={w.kind + w.changes.map(c => c.req_id)} className="fix"><div><b>{title(w)}</b><p>{w.changes.slice(0, 4).map((c, n) => <span key={c.req_id}>{n > 0 && ", "}{w.changes.length > 1 && nameOf(c.req_id) + " "}{c.old} to <strong>{c.new_value} {c.unit}</strong></span>)}{w.changes.length > 4 && `, and ${w.changes.length - 4} more`}</p></div>
+      <span className="say">{w.percent < .1 ? "under 0.1" : w.percent.toFixed(1)}% change</span><span className={"say" + (w.also.length ? " warn" : "")}>{w.also.length ? `Breaks ${w.also.map(b => budgetOf(b).name).join(", ")}` : "Nothing else breaks"}</span><button className="btn" onClick={() => use(w.changes)}>Try it</button></div>)}
+    {!found.length && <p className="quiet">No single small change repairs this with the parts that may change.</p>}
+    <details><summary>Keep some parts as they are</summary><div className="locks">{[...new Set(budget.terms), budget.limit].map(id => <label key={id}><input type="checkbox" checked={fixed.has(id)} onChange={() => lock(id)} />{nameOf(id)}</label>)}</div></details>
+  </section>;
+}
+
+// Everything the changes on trial reach: budgets through the numbers, requirements through accepted links.
+function Chain({ budget, views, chain, snap, nameOf, budgetOf }) {
+  const here = chain.budgets.find(x => x.budget === budget.id), rest = chain.budgets.filter(x => x.budget !== budget.id && budgetOf(x.budget)), view = id => views.find(v => v.id === id), texts = chain.texts.filter(t => snap.rowById.has(t.id)), [all, setAll] = useState(false);
+  if (!rest.length && !texts.length && !here?.needs) return null;
+  return <section className="also"><h2>Chain reaction</h2>
+    {here?.needs && <p className="lead">To keep this change, {nameOf(here.limit)} would have to move to {here.needs}.</p>}
+    {rest.map(x => <a key={x.budget} className={"margin-row" + (x.broken ? " bad" : "")} href={"#/budgets/" + x.budget}><span className="name">{budgetOf(x.budget).name}</span><span className="quiet">{x.step > 1 ? `if ${nameOf(x.because)} moves with it` : view(x.budget) ? `was ${view(x.budget).before.message}` : ""}</span><span className="say">{x.message}</span></a>)}
+    {texts.length > 0 && <><h3>{count(texts.length, "linked requirement")} to check again</h3><ul className="reached">{(all ? texts : texts.slice(0, 8)).map(t => { const r = snap.rowById.get(t.id); return <li key={t.id} style={{ "--step": Math.min(t.step, 5) - 1 }}><a className="link" href={"#/requirements/" + t.id}>{r.ref}</a> {r.text.replace(r.ref, "").trim()} <span className="quiet small">through {snap.rowById.get(t.from).ref}</span></li>; })}</ul>{texts.length > 8 && !all && <button className="btn" onClick={() => setAll(true)}>Show all {texts.length}</button>}</>}
+  </section>;
 }
 // Keeps exactly what is typed while it has the focus. Otherwise it follows the value on trial.
 function Try({ item, change: w, type }) {

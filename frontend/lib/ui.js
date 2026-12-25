@@ -6,6 +6,7 @@ export const sign = op => SIGNS[op] || op;
 export const rule = i => `${i.op === "==" ? "" : sign(i.op) + " "}${i.value} ${i.unit}`;
 export const OPS = [["<=", "at most \u2264"], ["<", "less than <"], [">=", "at least \u2265"], [">", "more than >"], ["==", "exactly ="]];
 export const KINDS = { vague: "Vague word", escape: "Escape clause", open: "Unfinished", several: "Several in one", unit: "Number without a unit" };
+export const TYPES = { function: "Function", performance: "Performance", usability: "Look and use", security: "Security", reliability: "Reliability", operation: "Operation and upkeep", legal: "Rules and law" };
 export const later = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
 // Messages and dialogs are drawn by <Layers>, which listens here.

@@ -83,8 +83,29 @@ def markdown_report(project: Project, results, what_if_results=None, title="ReqB
     if rest:
         parts += ["## Accepted but not in a budget", _table(["Item", "Name", "Rule", "Source"], [
             [i.id, i.name, f"{i.op} {i.value} {i.unit}", _source(i)] for i in rest])]
+    parts += _links(project)
     parts += _wording(project)
     return "\n\n".join(parts) + "\n"
+
+
+def _links(project):
+    """What the changes reach, and every link between requirements that a person accepted."""
+    from .chain import chain  # chain also uses this file
+    rows, parts = {s.id: s for s in project.statements}, []
+
+    def name(i):
+        return rows[i].ref or i
+    links = [x for x in project.links if x.status == "accepted" and x.a in rows and x.b in rows]
+    if project.what_if and links:
+        reached = [t for t in chain(project)["texts"] if t["id"] in rows]
+        if reached:
+            parts += [f"## Requirements to check again ({len(reached)})", _table(["Requirement", "Steps away", "Reached through", "Source", "Text"], [
+                [name(t["id"]), t["step"], name(t["from"]), f"{rows[t['id']].doc}, page {rows[t['id']].page}", rows[t["id"]].text] for t in reached])]
+    if links:
+        words = {"depends": "needs", "conflict": "conflicts with", "duplicate": "repeats"}
+        parts += [f"## Links between requirements ({len(links)})", _table(["Requirement", "Link", "Requirement", "Words that show it"], [
+            [name(x.a), words[x.kind], name(x.b), x.quote or "-"] for x in links])]
+    return parts
 
 
 def _wording(project):

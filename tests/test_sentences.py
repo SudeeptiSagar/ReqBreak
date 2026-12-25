@@ -30,3 +30,14 @@ def test_likely_budgets():
                               ("system time", "20", "ms"), ("system power", "9", "W")):
         project.items = [*project.items, manual_item(project, name, "<=", value, unit)]
     assert budget_ideas(project) == [(["REQ-001", "REQ-002"], "REQ-004")]  # one part is not enough for power
+
+
+def test_numbers_printed_after_the_sentence():
+    """As in the TCS document: each [SSS...] belongs to the sentence before it."""
+    from reqbreak.extract.document import read_pages
+    page = "".join(f"The system shall answer request {'abcdefgh'[n]} within {n + 2} seconds. \n[SSS{n:03d}] \n" for n in range(8))
+    statements, items, _, _ = read_pages([page + "The pump shall stop on demand [SSS900]\n\nThe end."], "x.pdf")
+    assert [s.ref for s in statements] == [f"SSS{n:03d}" for n in range(8)] + ["SSS900"]
+    assert statements[1].text == "The system shall answer request b within 3 seconds." and items[1].value == "3"
+    front = "".join(f"[SRS{n:03d}] The system shall do task {'abcdefgh'[n]} at once. \n" for n in range(8))
+    assert [s.ref for s in read_pages([front], "x.pdf")[0]] == [f"SRS{n:03d}" for n in range(8)]

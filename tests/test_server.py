@@ -53,7 +53,7 @@ def test_pages_and_every_file_they_load(client):
     # Every inline script in the page must be one the security rule allows, and nothing else may run.
     policy = page.headers["content-security-policy"]
     inline = re.findall(r"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>", page.text, re.S)
-    assert inline and "unsafe-eval" not in policy and "'unsafe-inline'" not in policy.split("script-src")[1].split(";")[0]
+    assert inline and "'unsafe-eval'" not in policy and "'unsafe-inline'" not in policy.split("script-src")[1].split(";")[0]
     for script in inline:
         assert base64.b64encode(hashlib.sha256(script.encode()).digest()).decode() in policy
     # Only names inside React, Next, core-js and the PDF reader: help pages in error messages, a licence, and pretend
@@ -163,3 +163,23 @@ def test_built_files_are_kept_but_the_page_is_always_fresh(client):
 def test_vercel_finds_the_app():
     import app as launcher
     assert launcher.app is server.app
+
+
+def test_links_fixes_and_chain(client, monkeypatch):
+    drone = client.get("/api/sample?name=drone").json()
+    broken = next(b for b in client.post("/api/evaluate", json=drone).json()["budgets"] if b["status"] == "break")
+    way = client.post("/api/fixes", json={**drone, "budget": broken["id"], "fixed": []}).json()["fixes"][0]
+    drone["what_if"] = [{k: c[k] for k in ("req_id", "new_value", "unit")} for c in way["changes"]]
+    after = client.post("/api/evaluate", json=drone).json()
+    assert next(b for b in after["budgets"] if b["id"] == broken["id"])["status"] == "ok" and after["chain"]["budgets"]
+    assert client.post("/api/fixes", json={**drone, "budget": "nope"}).status_code == 400
+    # Without a model, the links that code can find still come back.
+    text = "The logger shall store every alarm message for ninety days."
+    rows = [{"id": f"S-000{n}", "doc": "x.pdf", "page": 1, "text": text} for n in (1, 2)]
+    found = client.post("/api/links", json={"statements": rows}).json()
+    assert [x["kind"] for x in found["links"]] == ["duplicate"] and found["pairs"] == [] and found["model"] is None
+    pair = [{"id": r["id"], "text": r["text"], "ref": None} for r in rows]
+    assert client.post("/api/links/judge", json={"model": "other", "pairs": [pair]}).status_code == 400
+    monkeypatch.setattr(server, "judge", lambda pairs, model: [])
+    assert client.post("/api/links/judge", json={"model": server.MODELS[0], "pairs": [pair]}).json() == {"links": []}
+    assert client.post("/api/links/judge", json={"model": server.MODELS[0], "pairs": [pair] * 41}).status_code == 400

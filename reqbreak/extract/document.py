@@ -27,6 +27,10 @@ EMBEDDER = "all-minilm"
 _PDF_LOCK = Lock()  # pdfium cannot run in two threads at once
 _HEADING = re.compile(r"^\s*(\d{1,2}(?:\.\d{1,2}){0,4})\.?\s+([A-Z][^\n]{2,70}?)\s*$")
 _REF = re.compile(r"^[\s\[(\u2022\u00b7-]*((?:[A-Z][A-Za-z]{0,9}[-_ ]?){1,3}\d[\w.-]*|\d{1,2}(?:\.\d{1,3}){1,5})[\])]?[:.]?\s+(?=\S)")
+_TAG = r"\[([A-Z][A-Za-z]{1,9}[-_ ]?\d[\w.-]*)\]"
+_TAG_AFTER = re.compile(rf"(?:([.;:])\s*|[ \t]*){_TAG}\.?[ \t]*$", re.M)
+_TAG_BEFORE = re.compile(rf"^[ \t]*{_TAG}[ \t]*\S", re.M)
+_TAG_END = re.compile(rf"\s*{_TAG}\.$")
 _DOC_NUMBER = re.compile(r"\b[A-Z]{2,}[ -]$")
 _LEADERS = re.compile(r"\.{5,}|(?:\. ){4,}")
 
@@ -97,6 +101,17 @@ def _headings(text, major=0):
     return joined, found
 
 
+def _hold_tags(pages):
+    """Some documents print the number after the requirement: "The system shall stop. [SSS036]".
+
+    Glue each number to the sentence it belongs to, or the next sentence would get it.
+    """
+    after = sum(len(_TAG_AFTER.findall(p)) for p in pages)
+    if after < 5 or after < 3 * sum(len(_TAG_BEFORE.findall(p)) for p in pages):
+        return pages
+    return [_TAG_AFTER.sub(lambda m: f"{m[1] or ''}[{m[2]}].", p) for p in pages]
+
+
 def read_document(source, doc, first_statement=1, first_item=1, cancelled=lambda: False, progress=lambda n, total: None):
     """Read the bytes of a PDF. Returns the same as read_pages."""
     try:
@@ -119,7 +134,7 @@ def read_pages(pages, doc, first_statement=1, first_item=1):
 
     statements, items, sections, titles, seen = [], [], [], {}, set()
     section = (None, None)
-    for number, text in enumerate(without_headers(pages), 1):
+    for number, text in enumerate(_hold_tags(without_headers(pages)), 1):
         if _LEADERS.search(text) and len(_LEADERS.findall(text)) > 5:
             continue  # table of contents
         joined, headings = _headings(text, int(section[0].split(".")[0]) if section[0] else 0)
@@ -140,6 +155,9 @@ def read_pages(pages, doc, first_statement=1, first_item=1):
                 stuck = re.match(rf"(?:{re.escape(n)}\.?\s+)?{re.escape(title)}\s+(?=\S)", sentence)
                 if stuck:
                     sentence, section = sentence[stuck.end():], (n, title)
+            tag = _TAG_END.search(sentence)
+            if tag:
+                sentence = sentence[:tag.start()]
             quantities = [q for q in find_quantities(sentence) if not q.is_name]
             required = is_requirement(sentence)
             if not required:  # "TCS 208 g." in a list of documents is a document number, not 208 grams
@@ -163,7 +181,7 @@ def read_pages(pages, doc, first_statement=1, first_item=1):
             if ref and sentence[ref.end()].islower() and ref[0].rstrip()[-1] not in "]):.":
                 ref = None  # "Phase 1 will be ..." starts a sentence, it is not a number
             statements.append(Statement(id=f"S-{first_statement + len(statements):04d}", doc=doc, page=number,
-                                        text=sentence, ref=ref[1].strip() if ref else None))
+                                        text=sentence, ref=tag[1] if tag else ref[1].strip() if ref else None))
             items += found
             sections.append(section)
     return statements, items, sections, titles

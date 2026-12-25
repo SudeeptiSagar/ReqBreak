@@ -11,6 +11,7 @@ import re
 import zlib
 from pathlib import Path
 
+import requests
 from pydantic import ValidationError
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
@@ -22,10 +23,14 @@ from starlette.staticfiles import StaticFiles
 
 from reqbreak import project as ops
 from reqbreak.analysis import analyse, evaluate_views
+from reqbreak.chain import chain
 from reqbreak.compare import compare
 from reqbreak.csv_import import import_budgets
-from reqbreak.extract.document import EMBEDDER, group_statements, models_ready, read_pages
+from reqbreak.extract.document import EMBEDDER, embed, group_statements, models_ready, read_pages
+from reqbreak.extract.model import ModelError
 from reqbreak.extract.pdf import ExtractionError
+from reqbreak.fixes import fixes
+from reqbreak.links import judge, questions, written
 from reqbreak.report import project_report
 from reqbreak.sample import SAMPLES, load_sample
 from reqbreak.schema import Project, Requirement, Statement
@@ -49,8 +54,8 @@ def _own_scripts():
 
 HEADERS = [
     (b"content-security-policy", b"default-src 'self'; script-src 'self' " + _own_scripts().encode()
-                                 + (b" 'wasm-unsafe-eval'" if NO_MODEL else b"")  # for the PDF reader in the browser
-                                 + b"; img-src 'self' data:; "
+                                 + b" 'wasm-unsafe-eval'"  # for the PDF reader in the browser
+                                 b"; img-src 'self' data:; "
                                  b"style-src 'self' 'unsafe-inline'; "
                                  b"object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"),
     (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer")]
@@ -167,7 +172,56 @@ async def analyse_project(request):
 
 async def evaluate_project(request):
     body = await _json(request)
-    return JSONResponse({"budgets": await run_in_threadpool(lambda: evaluate_views(_project(body)))})
+    start = [str(i) for i in body.pop("start", [])][:50]  # requirements to follow even without a new number
+
+    def work():
+        project = _project(body)
+        return {"budgets": evaluate_views(project), "chain": chain(project, start)}
+    return JSONResponse(await run_in_threadpool(work))
+
+
+async def fix_budget(request):
+    body = await _json(request)
+    budget, fixed = str(body.pop("budget", "")), [str(i) for i in body.pop("fixed", [])]
+    return JSONResponse({"fixes": await run_in_threadpool(lambda: fixes(_project(body), budget, fixed))})
+
+
+# ---------- links between requirements ----------
+async def find_links(request):
+    """What code can link by itself, and the pairs worth asking the model about."""
+    body = await _json(request)
+    have = [] if NO_MODEL else await run_in_threadpool(models_ready) or []
+    model = next((m for m in MODELS if m in have), None)
+
+    def work():
+        project = _project(body)
+        known = [*project.links, *(w for w in written(project.statements)
+                                   if {w.a, w.b} not in [{x.a, x.b} for x in project.links])]
+        pairs = []
+        if model:
+            ids = [s.id for s in project.statements]
+            vectors = embed([s.text for s in project.statements]) if len(ids) > 1 else None
+            pairs = [(ids[a], ids[b]) for a, b in questions(project.statements, vectors, known)]
+        return {"links": [x.model_dump() for x in known[len(project.links):]], "pairs": pairs, "model": model}
+    return JSONResponse(await run_in_threadpool(work))
+
+
+async def judge_links(request):
+    """A few pairs at a time, so the browser can show progress and stop at any moment."""
+    body = await _json(request)
+    if NO_MODEL:
+        raise Problem("There is no local model here.")
+    model, pairs = str(body.get("model", "")), body.get("pairs")
+    if model not in MODELS or not isinstance(pairs, list) or len(pairs) > 40:
+        raise Problem("The request is not valid.")
+    texts = [tuple(Statement(id=str(s.get("id")), doc="-", page=1, text=str(s.get("text")), ref=s.get("ref")) for s in pair) for pair in pairs]
+    try:
+        found = await run_in_threadpool(judge, [p for p in texts if len(p) == 2], model)
+    except requests.RequestException:
+        raise Problem("The local model stopped answering. Start Ollama, then try again.") from None
+    except ModelError as error:
+        raise Problem(str(error)) from None
+    return JSONResponse({"links": [{**x.model_dump(), "sure": round(sure, 3)} for x, sure in found]})
 
 
 async def open_project(request):
@@ -267,6 +321,8 @@ app = Starlette(
         Route("/samples/{name}", sample_pdf),
         Route("/api/analyse", analyse_project, methods=["POST"]),
         Route("/api/evaluate", evaluate_project, methods=["POST"]),
+        Route("/api/fixes", fix_budget, methods=["POST"]), Route("/api/links", find_links, methods=["POST"]),
+        Route("/api/links/judge", judge_links, methods=["POST"]),
         Route("/api/open", open_project, methods=["POST"]), Route("/api/item", check_item, methods=["POST"]),
         Route("/api/change", check_change, methods=["POST"]), Route("/api/report", report, methods=["POST"]),
         Route("/api/csv", csv_file, methods=["POST"]), Route("/api/compare", compare_versions, methods=["POST"]),

@@ -1,5 +1,5 @@
 // Adding, opening and saving.
-import { state, tell, api, asForm, change, background, setProject, nextNumber, readDocument, stopJob, go } from "./store";
+import { state, tell, api, asForm, change, background, setProject, nextNumber, readDocument, stopJob, go, linksOf, samePair, keepFile } from "./store";
 import { note, pickFile, download, count, dialog, OPS } from "./ui";
 import { confirmBox } from "../components/Layers";
 
@@ -19,6 +19,7 @@ export async function addPdf(file) {
         const add = p => { p.statements = [...p.statements, ...found.statements]; p.items = [...p.items, ...found.items]; p.groups = [...p.groups, ...found.groups]; };
         if (state.project) change(add, `${count(found.statements.length, "requirement")} added`);
         else { const p = { schema_version: 1, items: [], budgets: [], what_if: [], statements: [], groups: [] }; add(p); setProject(p); }
+        keepFile(file.name, file);
         if (!found.statements.length) note("No requirements were found in this document.", { bad: true });
       }
       if (updates.length && state.project) {
@@ -41,8 +42,31 @@ function regroup({ groups, assign }, { found }) {
   const old = new Set(found.groups.map(g => g.id));
   background(p => { p.groups = [...p.groups.filter(g => !old.has(g.id)), ...groups]; p.statements = p.statements.map(s => assign[s.id] ? { ...s, group: assign[s.id] } : s); });
 }
-export function stopReading() { const j = state.job; if (j.run) stopJob(j.run); job(null); note(j.stage === "naming" ? "Stopped. Remaining values keep their rough names." : "Stopped."); }
-export const progressText = j => ({ waiting: `Opening ${j.name}`, reading: `Reading ${j.name}, page ${j.done} of ${j.total}`, grouping: j.ready ? "Finding better groups. You can start reviewing now." : "Sorting requirements into groups", naming: `Naming values, ${j.done} of ${j.total}. You can start reviewing now.` })[j.stage] || "Finishing";
+// ---------- links between requirements ----------
+const BATCH = 24;
+export async function findLinks() {
+  if (state.job) return note("Something else is still running. Wait for it, or stop it first.", { bad: true });
+  const run = { stopped: false, halt() {} }, began = state.project; let found = 0;
+  const add = links => { const now = linksOf(state.project), fresh = links.filter(x => !now.some(y => samePair(x, y))).map(({ sure, ...x }) => x); found += fresh.length; if (fresh.length) background(p => { p.links = [...linksOf(p), ...fresh]; }); };
+  try {
+    job({ stage: "linking", done: 0, total: 0, run });
+    const got = await api("/api/links", state.project);
+    if (run.stopped) return;
+    add(got.links);
+    const text = new Map(began.statements.map(s => [s.id, { id: s.id, text: s.text, ref: s.ref }]));
+    for (let i = 0; i < got.pairs.length && !run.stopped; i += BATCH) {
+      job({ stage: "linking", done: i, total: got.pairs.length, run });
+      const some = await api("/api/links/judge", { model: got.model, pairs: got.pairs.slice(i, i + BATCH).map(p => p.map(id => text.get(id))) });
+      if (!run.stopped) add(some.links);
+    }
+    if (!run.stopped) note(found ? `${count(found, "possible link")} found. Accept the ones that are right.` : got.model ? "No new links were found." : "No references or repeated sentences were found. Finding other links needs the local model, on your own computer.");
+  } catch (error) { note(error.message, { bad: true }); }
+  if (state.job?.run === run) job(null);
+}
+export const setLink = (link, status) => change(p => { p.links = linksOf(p).map(x => samePair(x, link) ? { ...x, status } : x); }, { accepted: "Link accepted", rejected: "Link removed" }[status]);
+
+export function stopReading() { const j = state.job; if (j.run) stopJob(j.run); job(null); note(j.stage === "linking" ? "Stopped. The links found so far are kept." : j.stage === "naming" ? "Stopped. Remaining values keep their rough names." : "Stopped."); }
+export const progressText = j => ({ linking: j.total ? `Comparing requirements, ${j.done.toLocaleString("en")} of ${j.total.toLocaleString("en")} pairs` : "Looking for likely links", waiting: `Opening ${j.name}`, reading: `Reading ${j.name}, page ${j.done} of ${j.total}`, grouping: j.ready ? "Finding better groups. You can start reviewing now." : "Sorting requirements into groups", naming: `Naming values, ${j.done} of ${j.total}. You can start reviewing now.` })[j.stage] || "Finishing";
 
 export async function addCsv() {
   const file = await pickFile(".csv,text/csv");

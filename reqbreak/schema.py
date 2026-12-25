@@ -72,6 +72,7 @@ class Statement(Strict):
     ref: Optional[str] = None  # the document's own number, such as SRS-159 or 3.2.4
     group: Optional[str] = None
     ignored: list[str] = Field(default_factory=list)  # wording flags a person dismissed
+    type: Optional[Literal["function", "performance", "usability", "security", "reliability", "operation", "legal"]] = None  # chosen by a person
 
 
 class Group(Strict):
@@ -98,6 +99,22 @@ class WhatIf(Strict):
         return number_text(v)
 
 
+class Link(Strict):
+    """Two requirements that belong together. "depends": a needs b, so a change to b can reach a."""
+    a: str
+    b: str
+    kind: Literal["depends", "conflict", "duplicate"]
+    quote: str = ""  # the words that show it, copied from one of the two
+    found_by: Literal["reference", "wording", "model", "person"] = "person"
+    status: Literal["suggested", "accepted", "rejected"] = "suggested"
+
+    @model_validator(mode="after")
+    def _two_ends(self):
+        if self.a == self.b:
+            raise ValueError("a link needs two different requirements")
+        return self
+
+
 class Project(Strict):
     schema_version: Literal[1] = 1
     items: list[Requirement] = Field(default_factory=list)
@@ -105,6 +122,7 @@ class Project(Strict):
     what_if: list[WhatIf] = Field(default_factory=list)
     statements: list[Statement] = Field(default_factory=list)
     groups: list[Group] = Field(default_factory=list)
+    links: list[Link] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _unique_ids(self):
@@ -113,4 +131,7 @@ class Project(Strict):
             ids = [r.id for r in rows]
             if len(ids) != len(set(ids)):
                 raise ValueError(f"duplicate {label} id")
+        pairs = [frozenset((x.a, x.b)) for x in self.links]
+        if len(pairs) != len(set(pairs)):
+            raise ValueError("two links join the same requirements")
         return self
