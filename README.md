@@ -48,7 +48,7 @@ ReqBreak reads PDFs without any model, but the names it gives to values are roug
 | Your computer | Command | Download |
 |---|---|---|
 | GPU with 8 GB or more | `ollama pull qwen3:8b` | 5.2 GB |
-| No GPU | `ollama pull qwen3:4b` (about 5 seconds per sentence) | 2.5 GB |
+| No GPU | `ollama pull qwen3:4b` (5 to 16 seconds per sentence, in the background) | 2.5 GB |
 
 For documents without numbered chapters, `ollama pull all-minilm` (46 MB) also gives better groups. After that, ReqBreak works with the internet off.
 
@@ -65,7 +65,7 @@ Your work is kept in your browser between visits. Use **Save project file** to b
 
 ## Results
 
-Measured on 25 December 2026 on a laptop with an RTX 5060 (8 GB). Details are in [docs/results.md](docs/results.md).
+Measured on 25 December 2026 on a laptop with an RTX 5060 (8 GB). Details are in [docs/results.md](docs/results.md). We also tested a clean install on a [laptop with no GPU](docs/no-gpu-test.md).
 
 | Test | Result |
 |---|---|
@@ -78,6 +78,7 @@ Measured on 25 December 2026 on a laptop with an RTX 5060 (8 GB). Details are in
 | Our own 3-page sample PDF | 8 of 8 requirements read correctly |
 | 50 sentences from [real documents](https://zenodo.org/records/7118517) | 93% of values found, 84% of suggestions right |
 | The same 50 with the smaller `qwen3:4b` | 93% found, 85% right |
+| The same 50 with `qwen3:4b` reading the numbers itself, our first version | 29% found, 36% right |
 
 **About the accuracy test:** the correct answers were labelled by an AI (Claude), not a person, and nobody has checked them. The same AI wrote the extraction code. Treat 93% and 84% as a first estimate.
 
