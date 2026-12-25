@@ -30,6 +30,18 @@ We ran `app.py` with every connection and name lookup outside this computer refu
 
 Naming with `qwen3:4b` runs in the background. It took about 10 s for each of 8 short sentences, and 13 to 16 s for each of 3 longer ones. `1999 - tcs.pdf` has 102 sentences with a value, so its names would take roughly 25 minutes. The values can be reviewed straight away.
 
+## The current version on this laptop
+
+After the merge we ran the current version with `qwen3:4b` on positions 51-100. All 50 sentences finished with no failures.
+
+| Test | Precision | Recall |
+|---|---|---|
+| Positions 51-100 | 83% (45 of 54) | 94% (45 of 48) |
+
+- Scored against `labels/claude.json`, which an AI made and nobody has checked.
+- This is not a new accuracy test. These sentences had been read before the code was written, and the odd ones were used to improve it. It shows that the current version also works on a laptop with no GPU.
+- The model was needed for 47 of the 50 sentences. Those took 16 s on average, 13 s in the middle and 47 s at most. The laptop was also running installs and tests, and was on battery for at least part of the run.
+
 ## The overnight run: `qwen3:4b` doing everything
 
 This used the first version (prompt v1), where the model read the number, the unit and the rule by itself. 854 of 856 sentences finished, at 20.2 s each on average. Two answers were cut off.
