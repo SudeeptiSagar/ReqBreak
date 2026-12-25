@@ -9,14 +9,14 @@ let on = saved() ? saved() === "on" : !quiet.matches;
 export const moving = () => on;
 
 // ---------- the mood of the background: which colours, how fast ----------
-const P = { plum: "#4C1D3D", wine: "#852E4E", berry: "#A33757", rose: "#DC586D", pink: "#FB9590", peach: "#FFBB94" };
+const P = { black: "#000000", ink: "#10182B", navy: "#2A3E5F", orange: "#E5702D" };
 export const MOODS = {
-  start: { colors: [P.plum, P.plum, P.wine, P.berry, P.rose, P.pink, P.peach], angle: 142, speed: 1.4, flow: 1.25, scale: 1.15, veil: 0 },
-  hero: { colors: [P.plum, P.plum, P.wine, P.berry, P.rose, P.pink, P.peach], angle: 158, speed: 1.2, flow: 1.3, scale: 1.1, veil: .06 },
-  deep: { colors: [P.plum, P.plum, P.plum, P.plum, P.wine, P.wine, P.berry], angle: 200, speed: .8, flow: 1.4, scale: 1.3, veil: .25 },
-  warm: { colors: [P.plum, P.plum, P.plum, P.wine, P.wine, P.berry, P.rose], angle: 128, speed: 1, flow: 1.3, scale: 1.2, veil: .16 },
-  dusk: { colors: [P.plum, P.plum, P.plum, P.wine, P.wine, P.berry, P.rose], angle: 186, speed: 1, flow: 1.3, scale: 1.25, veil: .2 },
-  broken: { colors: [P.plum, P.plum, P.wine, P.wine, P.berry, P.rose, P.rose], angle: 112, speed: 2.4, flow: 1.7, scale: .95, veil: .16 },
+  start: { colors: [P.ink, P.ink, P.navy, P.navy, P.navy, P.orange, P.orange], angle: 142, speed: 1.4, flow: 1.25, scale: 1.15, veil: 0 },
+  hero: { colors: [P.black, P.ink, P.ink, P.navy, P.navy, P.navy, P.orange], angle: 158, speed: 1.2, flow: 1.3, scale: 1.1, veil: .06 },
+  deep: { colors: [P.black, P.black, P.ink, P.ink, P.ink, P.navy, P.navy], angle: 200, speed: .8, flow: 1.4, scale: 1.3, veil: .25 },
+  warm: { colors: [P.black, P.ink, P.ink, P.ink, P.navy, P.navy, P.navy], angle: 128, speed: 1, flow: 1.3, scale: 1.2, veil: .16 },
+  dusk: { colors: [P.black, P.ink, P.ink, P.ink, P.navy, P.navy, P.navy], angle: 186, speed: 1, flow: 1.3, scale: 1.25, veil: .2 },
+  broken: { colors: [P.black, P.ink, P.ink, P.navy, P.navy, P.navy, P.orange], angle: 112, speed: 2.4, flow: 1.7, scale: .95, veil: .16 },
 };
 const hear = new Set(), tell = () => hear.forEach(f => f());
 const listen = f => { hear.add(f); return () => hear.delete(f); };
@@ -95,7 +95,7 @@ export function shatter(bar) {
   animate(ring, { scale: [0, 26], opacity: [.9, 0], duration: 1100, ease: "outExpo", onComplete: () => ring.remove() });
   const canvas = Object.assign(document.createElement("canvas"), { className: "shards", width: innerWidth * dpr, height: innerHeight * dpr }), g = canvas.getContext("2d");
   document.body.append(canvas);
-  const bits = Array.from({ length: 120 }, () => { const s = 4 + Math.random() * 18, a = Math.random() * 6.28, v = 3 + Math.random() * 15; return { x: cx + Math.random() * Math.max(14, box.width), y: box.top + Math.random() * box.height, s, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 5, a, va: (Math.random() - .5) * .4, p: [0, 1, 2].map(i => [Math.cos(i * 2.1 + a) * s * (.5 + Math.random() * .5), Math.sin(i * 2.1 + a) * s * (.5 + Math.random() * .5)]), c: ["#FFFFFF", "#FFBB94", "#FB9590", "#DC586D"][Math.floor(Math.random() * 4)] }; });
+  const bits = Array.from({ length: 120 }, () => { const s = 4 + Math.random() * 18, a = Math.random() * 6.28, v = 3 + Math.random() * 15; return { x: cx + Math.random() * Math.max(14, box.width), y: box.top + Math.random() * box.height, s, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 5, a, va: (Math.random() - .5) * .4, p: [0, 1, 2].map(i => [Math.cos(i * 2.1 + a) * s * (.5 + Math.random() * .5), Math.sin(i * 2.1 + a) * s * (.5 + Math.random() * .5)]), c: ["#FFFFFF", "#E5702D", "#F39A5E", "#7C9BCB"][Math.floor(Math.random() * 4)] }; });
   const began = performance.now(); let last = began;
   const draw = now => {
     const t = (now - began) / 1700, k = Math.min(2.5, (now - last) / 16.7); last = now;

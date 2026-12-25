@@ -70,7 +70,7 @@ function One({ budget, view: v, views, trial, snap, nameOf, budgetOf, drag, type
   const line = (itemId, isLimit) => {
     const item = snap.byId.get(itemId), to = rowOfItem(itemId), row = snap.rows.find(r => r.id === to), w = trial.find(x => x.req_id === itemId), p = parts.get(itemId), key = inRest.has(itemId) ? "rest" : itemId, c = colors.current.get(itemId);
     return <tr key={itemId} className={(isLimit ? "limit-row" : "") + (lit === key ? " on" : "")} onMouseEnter={() => setLit(isLimit ? null : key)} onMouseLeave={() => setLit(null)}>
-      <td><i className="chip" style={{ background: isLimit ? "none" : c === undefined ? "#852E4E" : PARTS[c][0] }} /><a className="link" href={"#/requirements/" + to}>{item.name}</a></td><td className="n">{rule(item)}</td>
+      <td><i className="chip" style={{ background: isLimit ? "none" : c === undefined ? "#2A3E5F" : PARTS[c][0] }} /><a className="link" href={"#/requirements/" + to}>{item.name}</a></td><td className="n">{rule(item)}</td>
       <td className="n"><Try item={item} change={w} type={type} /></td><td className="n">{p && v.used !== null ? share(p.number / v.limit_number) : isLimit && v.total ? `${share(v.used || 0)} used` : ""}</td><td className="n">{p ? p.reach || "not enough alone" : ""}</td>
       <td className="src small quiet nowrap">{row?.statement ? `${row.ref}, page ${row.page}` : item.source === "pdf" ? `page ${item.page}` : item.source === "csv" ? "CSV" : "by hand"}</td></tr>;
   };

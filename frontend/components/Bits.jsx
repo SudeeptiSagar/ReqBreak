@@ -29,6 +29,6 @@ export function Thread({ page }) {
     const run = animate(svg.createDrawable(line.current), { draw: ["0 .06", ".25 1"], ease: "linear", autoplay: onScroll({ target: page.current, enter: "top top", leave: "bottom bottom", sync: .35 }) });
     return () => run.revert();
   }, []);
-  return <svg className="thread" viewBox="0 0 1000 3000" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="silk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#FFBB94" /><stop offset=".5" stopColor="#FB9590" /><stop offset="1" stopColor="#DC586D" /></linearGradient></defs>
+  return <svg className="thread" viewBox="0 0 1000 3000" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="silk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#E5702D" /><stop offset=".5" stopColor="#F39A5E" /><stop offset="1" stopColor="#7C9BCB" /></linearGradient></defs>
     <path ref={line} d="M1040,120C520,240 1100,640 820,860S-160,1080 60,1420S1120,1620 930,1980S-40,2180 90,2480S700,2860 1060,2960" /></svg>;
 }

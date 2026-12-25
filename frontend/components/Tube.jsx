@@ -5,8 +5,8 @@ import ElectricBorder from "../reactbits/ElectricBorder";
 import { shatter, moving } from "../lib/motion";
 
 export const MOST = 8;
-export const PARTS = [["#FFBB94", "#FFA06C"], ["#DC586D", "#C93F58"], ["#FB9590", "#F4766F"], ["#A33757", "#8C2748"]];
-const REST = ["#852E4E", "#6E2140"];
+export const PARTS = [["#F0833F", "#E5702D"], ["#8FACD8", "#7C9BCB"], ["#F8B88C", "#F39A5E"], ["#3D5988", "#2A3E5F"]];
+const REST = ["#1F2E4A", "#10182B"];
 const paint = ([a, b]) => `linear-gradient(180deg, ${a}, ${b})`;
 
 // The biggest parts, and the rest as one block, so a budget with 40 parts still reads cleanly.
@@ -37,7 +37,7 @@ export function Tube({ view: v, nameOf, onDrag, onHover = () => {}, lit = null, 
     el.addEventListener("pointermove", move); el.addEventListener("pointerup", drop); el.addEventListener("pointercancel", drop);
   }
   let at = 0;
-  return <ElectricBorder color="#FFF1E4" glowColor="#FB9590" active={over && moving()} speed={1.1} chaos={.5} intensity={.9} borderRadius={34} className="tube-wrap">
+  return <ElectricBorder color="#EAF0FA" glowColor="#F39A5E" active={over && moving()} speed={1.1} chaos={.5} intensity={.9} borderRadius={34} className="tube-wrap">
     <div ref={box} className={"stack" + (dragging ? " dragging" : "") + (lit !== null ? " lit" : "") + (over ? " over" : "")} role="img" aria-label={`${v.total} used, limit ${v.limit}. ${v.message}.`}>
       <div className="glassfill">{rows.filter(r => r.size > 0 || held.current).map(r => {
         const left = pc(at), seen = Math.min(r.size, Math.max(0, edge - at)), c = r.key === "rest" ? null : colors.get(r.key) ?? 0; at += r.size;

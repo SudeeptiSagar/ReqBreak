@@ -28,7 +28,7 @@ export default function App() {
   }, []);
   useEffect(() => { document.title = snap ? `${title} \u00b7 ReqBreak` : "ReqBreak"; if (first.current) first.current = !snap; else main.current?.focus({ preventScroll: true }); }, [name, !snap]);
   const waiting = !ready || (state.project && !snap);
-  return <ClickSpark sparkColor={["#FFF1E4", "#FFBB94", "#FB9590"]} sparkSize={12} sparkRadius={34} sparkCount={10} duration={520} disabled={!moving()} className="spark">
+  return <ClickSpark sparkColor={["#EAF0FA", "#E5702D", "#F39A5E"]} sparkSize={12} sparkRadius={34} sparkCount={10} duration={520} disabled={!moving()} className="spark">
     <Background /><a className="skip" href="#main" onClick={e => { e.preventDefault(); main.current.focus(); }}>Skip to content</a>
     <Top name={name} open={!!snap} />
     <div id="progress" role="status" aria-live="polite">{job && <div className="glass"><span className="track"><i style={{ width: 100 * (job.total ? job.done / job.total : 0) + "%" }} /></span><span>{progressText(job)}</span>{job.run && <button className="link" onClick={stopReading}>Stop</button>}</div>}</div>

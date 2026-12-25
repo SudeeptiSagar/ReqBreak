@@ -36,7 +36,7 @@ void main() {
   float a = clamp(core + halo, 0., 1.) * vAlpha;
   o = vec4(uColor[vKind] * a, a * .82);
 }`;
-export const COLORS = ["#DC586D", "#FFF1E4", "#FFBB94", "#FFFFFF", "#FFBB94", "#FB9590", "#DC586D", "#FFF1E4"];
+export const COLORS = ["#7C9BCB", "#EAF0FA", "#E5702D", "#FFFFFF", "#E5702D", "#F39A5E", "#7C9BCB", "#EAF0FA"];
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 const ORDER = { ok: 0, new: 1, flag: 2, bad: 3 };
 export const look = r => r.broken || r.clash.length ? "bad" : r.flags.length ? "flag" : r.review ? "new" : "ok";
