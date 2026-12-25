@@ -106,7 +106,15 @@ python -m pytest
 python scripts/overnight_cpu.py --engine-only
 ```
 
-The last two run all tests and check 10,000 budgets. The code is in `reqbreak/`: `extract/` reads PDFs, `engine/` does the maths, `web/` is the server and the screens, and `schema.py` is the data format. See [PRD.md](PRD.md) for the design and [docs/extraction.md](docs/extraction.md) for the extraction runs.
+The last two run all tests and check 10,000 budgets. The code is in `reqbreak/`: `extract/` reads PDFs, `engine/` does the maths, `web/` is the server and the finished screens, and `schema.py` is the data format. See [PRD.md](PRD.md) for the design and [docs/extraction.md](docs/extraction.md) for the extraction runs.
+
+The screens are written in `frontend/` with Next.js, anime.js and React Bits, and the built files are kept in `reqbreak/web/static/`, so you only need Node to change them:
+
+```
+cd frontend
+npm install
+npm run build
+```
 
 ## Licence
 

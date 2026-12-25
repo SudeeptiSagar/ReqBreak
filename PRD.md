@@ -285,6 +285,8 @@ Never cut: the engine tests, the review step, manual entry, the dependency graph
 
 **Changed on 25 December 2026:** the Streamlit screens were replaced by a small Starlette server and plain HTML, CSS and JavaScript (`reqbreak/web/`), so long documents stay fast and readable. Mentions of Streamlit and `reqbreak/graph.py` elsewhere in this plan describe the first version.
 
+**Also changed on 25 December 2026:** those screens were rebuilt with Next.js, anime.js and React Bits (`frontend/`). They are exported as plain files into `reqbreak/web/static/`, so running ReqBreak still needs only Python.
+
 Python 3.11 or newer, Starlette, pypdfium2, Pint, Pydantic, pytest, Ollama. A project is saved as one JSON file. No database, no LangChain. Docker is only for hosting.
 
 - **Map:** drawn as SVG from the confirmed budgets, at most 12 boxes in a column.

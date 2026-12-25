@@ -1,11 +1,30 @@
 // The project, everything worked out from it, and saving. The project never leaves this browser
 // except to be calculated by the ReqBreak server that served this page.
+import { useSyncExternalStore } from "react";
 import { note, later } from "./ui.js";
 
-export const state = { project: null, result: null, rows: [], byId: new Map(), status: { models: [] }, job: null, comparison: null, known: new Set(), pending: false };
+// state.project is what the person has now. state.snap is the last project whose results are known,
+// so a screen always draws numbers that belong together.
+export const state = { project: null, snap: null, status: { models: [] }, job: null, comparison: null, pending: false, ready: false };
+let version = 0;
 const listeners = new Set();
-export const onChange = fn => listeners.add(fn);
-const tell = why => listeners.forEach(fn => fn(why));
+export const tell = () => { version++; listeners.forEach(fn => fn()); };
+const listen = fn => { listeners.add(fn); return () => listeners.delete(fn); };
+export function useStore() { useSyncExternalStore(listen, () => version, () => 0); return state; }
+
+// ---------- pages, kept in the address after # ----------
+const NAMES = ["", "requirements", "budgets", "map", "compare"];
+function parse() {
+  const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
+  const [name, ...rest] = path.split("/");
+  return { name: NAMES.includes(name) ? name : "", id: rest.map(decodeURIComponent).join("/"), query: new URLSearchParams(query), key: location.hash };
+}
+let at = typeof location === "undefined" ? null : parse();
+export const route = () => at;
+export const go = path => { location.hash = "#/" + path; };
+// A new page waits until the results match the project, then both change together.
+function arrive() { const next = parse(); if (next.key === at.key) return; if (next.name !== at.name) scrollTo(0, 0); at = next; }
+if (typeof window !== "undefined") addEventListener("hashchange", () => { if (!state.pending) { arrive(); tell(); } });
 
 // ---------- talking to the server ----------
 export async function api(path, body, method) {
@@ -29,7 +48,7 @@ export const asForm = (file, fields = {}) => {
 };
 
 // ---------- saving in the browser ----------
-const db = new Promise((resolve, reject) => {
+const db = typeof indexedDB === "undefined" ? Promise.reject() : new Promise((resolve, reject) => {
   const open = indexedDB.open("reqbreak", 1);
   open.onupgradeneeded = () => open.result.createObjectStore("projects");
   open.onsuccess = () => resolve(open.result);
@@ -88,16 +107,15 @@ let turn = 0;
 export async function refresh() {
   save();
   const project = state.project, mine = ++turn;
+  if (!project) { Object.assign(state, { pending: false, snap: null }); arrive(); return tell(); }
   state.pending = true; // until the results below match the project
-  if (!project) { Object.assign(state, { pending: false, result: null, rows: [], byId: new Map() }); return tell("project"); }
   try {
     const result = await api("/api/analyse", project);
     if (mine !== turn) return; // a newer change is already on its way
-    state.result = result;
-    state.pending = false;
-    buildRows();
-    tell("project");
-  } catch (error) { if (mine === turn) { state.pending = false; note(error.message, { bad: true }); } }
+    state.snap = { project, result, ...buildRows(project, result) };
+  } catch (error) { if (mine !== turn) return; note(error.message, { bad: true }); }
+  state.pending = false;
+  arrive(); tell();
 }
 
 // Only the numbers used in budgets are sent, so typing stays instant in a huge project.
@@ -108,8 +126,7 @@ export async function evaluateOnly(whatIf) {
 }
 
 // One row per requirement sentence, plus one per number that has no sentence (typed or from CSV).
-function buildRows() {
-  const { project: p, result: r } = state;
+function buildRows(p, r) {
   const items = new Map(), groups = new Map(p.groups.map(g => [g.id, g.name]));
   for (const i of p.items) { const k = i.statement || i.id; items.has(k) ? items.get(k).push(i) : items.set(k, [i]); }
   const broken = new Set();
@@ -125,14 +142,14 @@ function buildRows() {
       review: mine.some(i => i.status === "suggested"), broken: live.some(i => broken.has(i.id)),
       clash: live.flatMap(i => clash.get(i.id) || []), value: live.map(i => `${i.op === "==" ? "" : ({ "<=": "\u2264 ", ">=": "\u2265 " })[i.op] || i.op + " "}${i.value} ${i.unit}`).join(", ") };
   };
-  const known = state.known = new Set(p.statements.map(s => s.id));
-  state.rows = [...p.statements.map(s => make(s.id, s, items.get(s.id) || [])),
+  const known = new Set(p.statements.map(s => s.id));
+  const rows = [...p.statements.map(s => make(s.id, s, items.get(s.id) || [])),
     ...p.items.filter(i => !known.has(i.statement)).map(i => make(i.id, null, [i]))];
-  for (const row of state.rows) row.find = `${row.ref} ${row.text} ${row.items.map(i => i.name).join(" ")} ${row.value}`.toLowerCase();
-  state.byId = new Map(p.items.map(i => [i.id, i]));
+  for (const row of rows) row.find = `${row.ref} ${row.text} ${row.items.map(i => i.name).join(" ")} ${row.value}`.toLowerCase();
+  return { rows, known, byId: new Map(p.items.map(i => [i.id, i])) };
 }
-export const viewOf = id => state.result.budgets.find(b => b.id === id);
-export const rowOfItem = id => { const i = state.byId.get(id); return i && (state.known.has(i.statement) ? i.statement : i.id); };
+export const viewOf = id => state.snap.result.budgets.find(b => b.id === id);
+export const rowOfItem = id => { const i = state.snap.byId.get(id); return i && (state.snap.known.has(i.statement) ? i.statement : i.id); };
 // Broken first, then the least room left.
 export const byRoom = views => [...views].sort((a, b) => rank(a) - rank(b));
 const rank = b => b.status === "break" ? -1e9 - Math.abs(b.margin_number / (b.limit_number || 1)) : b.status === "ok" ? Math.abs(b.margin_number / (b.limit_number || 1)) : 1e9;

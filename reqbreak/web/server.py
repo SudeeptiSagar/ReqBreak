@@ -3,6 +3,8 @@
 It keeps no projects: each project lives in the visitor's browser and is sent along when something
 must be calculated. That makes it safe to run for one person or for many.
 """
+import base64
+import hashlib
 import json
 import os
 import re
@@ -34,8 +36,18 @@ MODELS = ["qwen3:8b", "qwen3:4b"]
 # On a public server there is no local model. Set REQBREAK_NO_MODEL=1 to say so.
 NO_MODEL = os.environ.get("REQBREAK_NO_MODEL") == "1"
 MOST_MB = int(os.environ.get("REQBREAK_MAX_MB", "50"))
+
+
+def _own_scripts():
+    """The built page starts itself with a few inline scripts. Only those exact ones may run."""
+    page = STATIC / "index.html"
+    found = re.findall(r"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>", page.read_text(encoding="utf-8"), re.S) if page.exists() else []
+    return " ".join(f"'sha256-{base64.b64encode(hashlib.sha256(x.encode()).digest()).decode()}'" for x in dict.fromkeys(found))
+
+
 HEADERS = [
-    (b"content-security-policy", b"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+    (b"content-security-policy", b"default-src 'self'; script-src 'self' " + _own_scripts().encode() + b"; img-src 'self' data:; "
+                                 b"style-src 'self' 'unsafe-inline'; "
                                  b"object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"),
     (b"cache-control", b"no-cache"), (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer")]
 jobs = Jobs()

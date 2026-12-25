@@ -1,4 +1,6 @@
 """The server and its rules: nothing outside this computer, clear errors, no lost work."""
+import base64
+import hashlib
 import re
 import socket
 import time
@@ -42,12 +44,23 @@ def read(client, data, **fields):
 def test_pages_and_every_file_they_load(client):
     page = client.get("/")
     assert page.status_code == 200 and "default-src 'self'" in page.headers["content-security-policy"]
-    for path in re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text):
+    paths = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text)
+    assert len(paths) > 3
+    for path in paths:
         assert client.get(path).status_code == 200, path
-    for file in server.STATIC.glob("*.*"):
+    # Every inline script in the page must be one the security rule allows, and nothing else may run.
+    policy = page.headers["content-security-policy"]
+    inline = re.findall(r"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>", page.text, re.S)
+    assert inline and "unsafe-eval" not in policy and "'unsafe-inline'" not in policy.split("script-src")[1].split(";")[0]
+    for script in inline:
+        assert base64.b64encode(hashlib.sha256(script.encode()).digest()).decode() in policy
+    # Only names inside React, Next and core-js: help pages in error messages, a licence, and pretend
+    # addresses without a dot. None is ever opened, and the security rule above would stop it anyway.
+    known = r"https?://(www\.w3\.org/|react\.dev/errors|nextjs\.org/docs/|github\.com/zloirock/core-js|[^./]+(/|$))"
+    for file in server.STATIC.rglob("*"):
         if file.suffix in (".js", ".css", ".html"):
-            text = file.read_text(encoding="utf-8").replace("http://www.w3.org", "")
-            assert not re.search(r"https?://", text), f"{file.name} mentions an outside address"
+            found = re.findall(r"https?://[^\s\"'`)<\\]*", file.read_text(encoding="utf-8"))
+            assert not [u for u in found if not re.match(known, u)], f"{file.name} mentions an outside address"
 
 
 def test_change_one_number(client):
@@ -67,6 +80,7 @@ def test_reads_a_pdf_without_any_model(client):
 
 
 def test_names_from_the_model_arrive_later_and_a_stopped_model_loses_nothing(client, monkeypatch):
+    monkeypatch.setattr(document, "OLLAMA_URL", "http://127.0.0.1:9")  # never the real one, which may be slow to wake
     monkeypatch.setattr(server, "models_ready", lambda: ["qwen3:8b"])
     monkeypatch.setattr(document, "suggest", lambda text, before, after, model: [
         {"name": "better name", "value": q.value, "unit": q.unit, "op": q.op, "keep": True}

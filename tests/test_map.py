@@ -1,4 +1,4 @@
-"""Runs the real map.js in Node, with a tiny stand-in for the page. Skipped where Node is not installed."""
+"""Runs the real map code in Node. Skipped where Node is not installed."""
 import json
 import shutil
 import subprocess
@@ -10,25 +10,14 @@ from reqbreak.analysis import evaluate_views
 from reqbreak.sample import load_sample
 from reqbreak.schema import WhatIf
 
-MAP = Path(__file__).resolve().parents[1] / "reqbreak/web/static/map.js"
-STAND_IN = """
-const count = (n, one) => `${n} ${one}`, sign = op => ({"<=": "\\u2264"})[op] || op;
-const h = (tag, props, ...kids) => ({ tag, props: props || {}, kids: kids.flat(Infinity).filter(Boolean), dataset: {} });
-const { project, views, at } = JSON.parse(require("fs").readFileSync(0, "utf8"));
-const state = { project, byId: new Map(project.items.map(i => [i.id, i])), rows: project.items.map(i => ({ items: [i], groupName: "Parts" })) };
-const viewOf = id => views.find(v => v.id === id), byRoom = v => v, rowOfItem = id => id, go = () => {}, route = () => ({ id: at });
-"""
+MAP = Path(__file__).resolve().parents[1] / "frontend/lib/map-model.mjs"
 SHOW = """
-const boxes = {}, lines = [], heads = [];
-const walk = n => {
-  if (!n.tag) return;
-  if (n.props["data-id"]) boxes[n.props["data-id"]] = { red: n.props.class.includes("bad"), says: n.props["aria-label"] };
-  if (n.props["data-from"]) lines.push([n.props["data-from"], n.props["data-to"], n.props.class]);
-  if (n.props.class === "col") heads.push(n.kids[0]);
-  n.kids.forEach(walk);
-};
-build().forEach(walk);
-console.log(JSON.stringify({ boxes, lines, heads }));
+const { mapModel } = await import(process.argv[1]);
+const { project, views, at } = JSON.parse((await import("node:fs")).readFileSync(0, "utf8"));
+const snap = { project, byId: new Map(project.items.map(i => [i.id, i])), rows: project.items.map(i => ({ items: [i], groupName: "Parts" })) };
+const { boxes, lines, heads } = mapModel(snap, views, at, v => v, id => id);
+console.log(JSON.stringify({ boxes: Object.fromEntries(boxes.map(b => [b.id, { red: !!b.bad, says: `${b.title}. ${b.sub}` }])),
+  lines: lines.map(l => [l.from, l.to, l.bad ? "bad" : ""]), heads: heads.map(h => h.title) }));
 """
 
 
@@ -36,10 +25,8 @@ def draw(project, at=""):
     node = shutil.which("node")
     if not node:
         pytest.skip("Node is not installed")
-    code = "\n".join(x for x in MAP.read_text(encoding="utf-8").splitlines() if not x.startswith("import "))
-    code = STAND_IN + code.replace("export default ", "") + SHOW
     data = json.dumps({"project": project.model_dump(), "views": evaluate_views(project), "at": at})
-    done = subprocess.run([node, "-e", code], input=data, capture_output=True, text=True, encoding="utf-8", timeout=30)
+    done = subprocess.run([node, "--input-type=module", "-e", SHOW, MAP.as_uri()], input=data, capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
 

@@ -1,2 +1,5 @@
 # Git must not change line endings inside PDFs
 *.pdf binary
+
+# Built from frontend/, so keep every byte and hide it in reviews.
+reqbreak/web/static/** -text linguist-generated

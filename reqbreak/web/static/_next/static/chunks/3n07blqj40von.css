@@ -1,0 +1,4 @@
+.grainient-container{width:100%;height:100%;position:relative;overflow:hidden}.grainient-canvas{width:100%;height:100%;display:block;position:absolute;inset:0}
+.electric-border{isolation:isolate;position:relative}.electric-border__canvas{z-index:1;pointer-events:none;display:block;position:absolute}
+.variable-proximity{font-family:Roboto Flex,sans-serif}.sr-only{clip:rect(0, 0, 0, 0);white-space:nowrap;border:0;width:1px;height:1px;margin:-1px;padding:0;position:absolute;overflow:hidden}
+.parallax{position:relative;overflow:hidden}.scroller{white-space:nowrap;text-align:center;letter-spacing:-.02em;filter:drop-shadow(0 1px 1px #0000001a);font-family:sans-serif;font-size:2.25rem;font-weight:700;display:flex}.scroller span{flex-shrink:0}@media (min-width:768px){.scroller{font-size:5rem;line-height:5rem}}
