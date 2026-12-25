@@ -60,5 +60,6 @@ def standard_unit(written):
     except Exception:
         raise ValueError(f"unknown unit: {written!r}") from None
     if str(unit) != "dimensionless":
-        return _SHORT.get(str(unit), f"{unit:~C}".replace("**", "^"))
+        # Pint versions differ on which of two identical-looking micro signs they write.
+        return _SHORT.get(str(unit), f"{unit:~C}".replace("**", "^").replace("\u03bc", "\u00b5"))
     raise ValueError(f"unknown unit: {written!r}")
