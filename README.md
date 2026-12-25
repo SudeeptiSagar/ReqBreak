@@ -82,17 +82,19 @@ Measured on 25 December 2026 on a laptop with an RTX 5060 (8 GB). Details are in
 | A [real 1999 specification](https://zenodo.org/records/7118517), 1,167 requirements | shown in 0.8 seconds |
 | 62 real documents merged into one, 2,833 pages and 10,220 requirements | shown in 5 seconds |
 | Our own 3-page sample PDF | 8 of 8 requirements read correctly |
+| Links between requirements in real documents | 26 of 30 suggestions right, but only 27% of the links the authors wrote were found |
+| Requirement types, on projects the model had never seen | 70% right, and 78% when it is sure enough to show one. `qwen3:8b` gets 59% |
 | 50 sentences from [real documents](https://zenodo.org/records/7118517) | 93% of values found, 84% of suggestions right |
 | The same 50 with the smaller `qwen3:4b` | 93% found, 85% right |
 | The same 50 with `qwen3:4b` reading the numbers itself, our first version | 29% found, 36% right |
 
-**About the accuracy test:** the correct answers were labelled by an AI (Claude), not a person, and nobody has checked them. The same AI wrote the extraction code. Treat 93% and 84% as a first estimate.
+**About the accuracy test:** the correct answers were labelled by an AI (Claude), not a person, and nobody has checked them. The same AI wrote the extraction code. Treat 93% and 84% as a first estimate. It also judged the link suggestions, without seeing which design made them.
 
 We wrote both sample PDFs, so they are easy cases. We have not measured how good the wording flags are on real documents.
 
 ## Known limits
 
-- Links are suggestions. Many are wrong and some are missed, so only accepted ones count.
+- Links are suggestions. Some are wrong and many are missed, so check them, and add your own. Which of the two needs the other is often a guess, and **Swap** turns it round. Only accepted ones count.
 - The online version has no model, so there it only finds links the authors wrote themselves and repeated sentences. You can always add a link by hand.
 - Repairs know the numbers, not the engineering. A 2% lighter camera may not exist.
 - Marked pages need the PDF in this browser. If you open a saved project somewhere else, choose the PDF again.

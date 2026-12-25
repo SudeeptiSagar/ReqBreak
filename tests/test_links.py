@@ -62,16 +62,25 @@ def answers(letter, sure=.9):
 def test_the_model_must_be_sure_and_must_have_proof():
     one, two = say(1, "The horn shall sound when the parachute opens."), say(2, "The parachute shall open below 5 m/s.")
 
-    def run(rate, quote):
-        return links.judge([(one, two)], "m", rate=rate, prove=lambda a, b, m: links.prove(a, b, m, chat=lambda *_: [quote]))
+    def run(rate, quote, source=False):
+        return links.judge([(one, two)], "m", rate=rate, first_is_source=lambda *_: source, prove=lambda a, b, m: links.prove(a, b, m, chat=lambda *_: [quote]))
     (link, sure), = run(answers("A"), "when the parachute opens")
     assert (link.a, link.b, link.quote) == ("S-0001", "S-0002", "when the parachute opens") and sure == pytest.approx(.9)
-    (link, _), = run(answers("B"), "when the parachute opens")
-    assert (link.a, link.b) == ("S-0002", "S-0001")  # the second needs the first
+    (link, _), = run(answers("A"), "when the parachute opens", source=True)
+    assert (link.a, link.b) == ("S-0002", "S-0001")  # the first is the source, so the second needs it
     assert run(answers("A", .05), "when the parachute opens") == []  # not sure
     assert run(answers("A"), "when the balloon opens") == []  # words that are not in the text
     three = say(3, "The recorder shall store the temperature.")
     assert links.judge([(one, three)], "m", rate=answers("C"), prove=lambda *_: "the horn") == []  # they cannot clash
+
+
+def test_direction_does_not_come_from_the_order(monkeypatch):
+    one, two = say(1, "The horn shall sound when the parachute opens."), say(2, "The parachute shall open below 5 m/s.")
+
+    def lazy(system, letters, a, b, model):  # always leans to the first, a little more when it is the real source
+        return {"A": .99 if a is two else .9}
+    monkeypatch.setattr(links, "_letter", lazy)
+    assert links.first_is_source(two, one, "m") and not links.first_is_source(one, two, "m")
 
 
 # ---------- how far a change travels ----------

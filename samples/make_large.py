@@ -84,6 +84,7 @@ LINKED = {
     "NAV-015": ("The route planner shall avoid every area that the geofence checker has closed.", ["SAF-034"], "area that the geofence checker has closed"),
     "SYS-005": (None, ["COM-005"], "when the radio link is lost"),
 }
+NOT_FOUND = {"SAF-014", "CAM-012"}  # the model misses these two, so they were added by hand
 TO_CHECK = {"NAV-015", "SAF-034"}  # left for the visitor to accept
 TIGHT = {("mass", "airframe"): 0, ("power", "camera payload"): 1.7, ("response time", "flight control"): 2,
          ("mass", "camera payload"): -8, ("power", "navigation"): 0.3, ("response time", "radio link"): 4}
@@ -216,7 +217,7 @@ def project(pdf):
     budgets = [Budget(id=f"BUD-{n:03d}", name=f"{name.capitalize()} {kind}", terms=parts[kind, name], limit=limit,
                       confirmed=True) for n, ((kind, name), limit) in enumerate(limits.items(), 1) if (kind, name) in parts]
     at = {s.ref: s.id for s in statements}
-    links = [Link(a=at[a], b=at[b], kind="depends", quote=quote, found_by="model", status="suggested" if a in TO_CHECK else "accepted")
+    links = [Link(a=at[a], b=at[b], kind="depends", quote=quote, found_by="person" if a in NOT_FOUND else "model", status="suggested" if a in TO_CHECK else "accepted")
              for a, (_, needs, quote) in LINKED.items() for b in needs]
     return Project(items=items, budgets=budgets, statements=statements, groups=groups, links=links)
 

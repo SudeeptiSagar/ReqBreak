@@ -82,6 +82,44 @@ Measured in the browser on the same laptop, from choosing the file to seeing the
 - ReqBreak was given the numbers directly. This compares the maths only, not reading a PDF.
 - An earlier version of this test used text answer fields. The model often left them blank after correct working and scored 6 of 50. We judged that unfair, changed the fields to numbers and reran it.
 
+## Links between requirements
+
+Compared with a design we made earlier for a Honeywell problem: group similar requirements, then ask the model to list the links inside each group and across groups. We rebuilt it from its written description, so our version may differ from the original. Both used the same documents, embedder and models.
+
+**The test:** 540 requirements from 6 PURE documents. Their authors wrote 82 references such as "see SSS551". We hid those references and counted how many of the links each design found again. Two other documents were used for tuning and are not counted here.
+
+| | Hidden links found | Suggestions | Suggestions that are right | Time |
+|---|---|---|---|---|
+| **ReqBreak, `qwen3:8b`** | 22 of 82 (27%) | 154 | **26 of 30 (87%)** | 358 s |
+| ReqBreak, `qwen2.5:7b` | 6 of 82 (7%) | 97 | 19 of 30 (63%) | 274 s |
+| Earlier design, `qwen3:8b` | **29 of 82 (35%)** | 369 | 11 of 30 (37%) | 1,151 s |
+| Earlier design, `qwen2.5:7b` | 29 of 82 (35%) | 247 | 10 of 30 (33%) | 938 s |
+
+**The earlier design finds a few more of the hidden links. ReqBreak's suggestions are right far more often, and it takes about a third of the time.** A person has to check every suggestion, so we kept ReqBreak's way.
+
+- **An AI judged which suggestions are right, not a person.** Claude read 30 random suggestions from each, shuffled, without seeing which design made them. "Right" means there is a direct link and its kind is correct. The same AI wrote ReqBreak's code.
+- Both designs miss most hidden links. Many references are loose, and without the reference the text alone does not show the link.
+- 36 of the 82 links come from one document (`1999 - tcs.pdf`), where one long sentence repeats many short ones. On the other five documents, ReqBreak found 7 of 46 and the earlier design 5 and 8.
+- That document prints each number after its sentence. ReqBreak first read those numbers wrongly, which made the answers for it wrong too. We fixed the reader and ran that document again for the affected runs.
+- **Direction is weaker, and is not part of these scores.** Which of the two needs the other decides which way a change travels. Asked once, the model always picked the same position, so ReqBreak asks both ways round and compares. That gave the right direction for 13 of 14 planted links in our drone sample, but only 22 of 39 in the two tuning documents. Check it, and use Swap when it is wrong.
+- On the drone sample, the model finds 12 of the 14 links we planted and suggests 6 others. We wrote that file, so it is an easy case.
+- To repeat it: `scripts/link_test.py`.
+
+## Requirement types
+
+Our own small model, trained on the 625 labelled sentences of the PROMISE NFR data set. Each of its 15 projects was tested with a model that had never seen that project (`scripts/train_types.py`).
+
+| | Right |
+|---|---|
+| Our model, every sentence | 438 of 625 (70%) |
+| Our model, only when it is sure enough to show a type | 302 of 388 (78%) |
+| Always answering the most common type | 255 of 625 (41%) |
+| `qwen3:8b`, asked to pick one of the seven types | 368 of 625 (59%) |
+
+- `qwen3:8b` had no examples and one short description per type, so a better prompt may help it. It answers "function" too often, but it is much better at "Rules and law" (10 of 13).
+- Our model never got "Rules and law" right: there are only 13 examples. Average F1 over the seven types is 0.58.
+- The data set is mostly about business software, so expect it to do worse on hardware documents.
+
 ## Known limits
 
 - Only numbers directly followed by a known unit are read. Numbers written as words ("eight hours") and values like "10 users" are missed.

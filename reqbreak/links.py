@@ -3,6 +3,7 @@
 1. Code finds what the authors wrote themselves: "see SRS-159", and sentences that say the same thing twice.
 2. Meaning vectors and shared rare words pick the few likely partners of each requirement.
 3. The local model answers one multiple-choice question per pair. How sure it is gives the link its strength.
+   For the strong ones it also says which of the two is the source.
 4. For the strong ones it copies the words that show the link. Code drops any link whose words are not in the text.
 A person then accepts or rejects what is left.
 """
@@ -132,6 +133,11 @@ C: they conflict. Both cannot be true at once.
 D: they ask for the same thing twice.
 E: no direct link. They only share a topic, a part or a way of writing, or are two separate functions.
 Most pairs are E."""
+SOURCE = """Two requirements from one engineering document are linked. If one changes, the other may have to change too.
+Which one is the source: the one that provides, sends, sets or defines something that the other uses, reacts to or repeats?
+Answer with one letter.
+A: the FIRST is the source.
+B: the SECOND is the source."""
 PROVE = """One requirement is linked to another. Copy the exact 2 to 12 words that show the link, from either of them.
 Copy them letter by letter. Do not explain."""
 _KINDS = {"A": "depends", "B": "depends", "C": "conflict", "D": "duplicate"}
@@ -144,15 +150,15 @@ def _plain(text):
     return " ".join(re.sub(r"[^\w.%]+", " ", text.lower()).split()).rstrip(".")
 
 
-def rate(one, two, model, timeout=120):
+def _letter(system, letters, one, two, model, timeout=120):
     """{letter: how sure the model is} for one pair. It writes a single letter, so this is quick."""
     reply = requests.post(f"{OLLAMA_URL}/api/chat", timeout=timeout, json={
         "model": model, "stream": False, "think": False, "keep_alive": "30m", "logprobs": True, "top_logprobs": 12,
         "options": {"temperature": 0, "num_ctx": 2048, "num_predict": 1, "seed": 1},
-        "messages": [{"role": "system", "content": RATE},
+        "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": f"FIRST: {body(one)[:600]}\nSECOND: {body(two)[:600]}"}]})
     reply.raise_for_status()
-    sure = dict.fromkeys("ABCDE", 0.0)
+    sure = dict.fromkeys(letters, 0.0)
     try:
         for guess in reply.json()["logprobs"][0]["top_logprobs"]:
             letter = guess["token"].strip().upper()
@@ -162,6 +168,16 @@ def rate(one, two, model, timeout=120):
         raise ModelError("Links need a newer Ollama. Update it, then try again.") from None
     total = sum(sure.values()) or 1
     return {k: v / total for k, v in sure.items()}
+
+
+def rate(one, two, model):
+    return _letter(RATE, "ABCDE", one, two, model)
+
+
+def first_is_source(one, two, model):
+    """Which way a change travels. Asked once, the model nearly always picks the same place in the list,
+    so it is asked both ways round and only the difference counts."""
+    return _letter(SOURCE, "AB", one, two, model)["A"] > _letter(SOURCE, "AB", two, one, model)["A"]
 
 
 def _possible(kind, one, two):
@@ -188,7 +204,7 @@ def prove(one, two, model, chat=_chat):
     return quote[:300] if real else None
 
 
-def judge(pairs, model, rate=rate, prove=prove):
+def judge(pairs, model, rate=rate, prove=prove, first_is_source=first_is_source):
     """pairs of statements. Returns [(link, strength)] for the ones that are strong and have proof in the text."""
     def one(pair):
         a, b = pair
@@ -197,8 +213,8 @@ def judge(pairs, model, rate=rate, prove=prove):
         if 1 - sure["E"] < SURE or not _possible(_KINDS[letter], a, b):
             return None
         quote = prove(a, b, model)
-        if letter == "B":
-            a, b = b, a
+        if quote and letter in "AB" and first_is_source(a, b, model):
+            a, b = b, a  # a needs b, so b is the source
         return quote and (Link(a=a.id, b=b.id, kind=_KINDS[letter], quote=quote, found_by="model"), 1 - sure["E"])
     with ThreadPoolExecutor(4) as pool:
         return [x for x in pool.map(one, pairs) if x]

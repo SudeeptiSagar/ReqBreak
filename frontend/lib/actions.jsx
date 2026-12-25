@@ -65,6 +65,8 @@ export async function findLinks() {
 }
 export const setLink = (link, status) => change(p => { p.links = linksOf(p).map(x => samePair(x, link) ? { ...x, status } : x); }, { accepted: "Link accepted", rejected: "Link removed" }[status]);
 
+export const swapLink = link => change(p => { p.links = linksOf(p).map(x => samePair(x, link) ? { ...x, a: x.b, b: x.a } : x); }, "Direction changed");
+
 export function stopReading() { const j = state.job; if (j.run) stopJob(j.run); job(null); note(j.stage === "linking" ? "Stopped. The links found so far are kept." : j.stage === "naming" ? "Stopped. Remaining values keep their rough names." : "Stopped."); }
 export const progressText = j => ({ linking: j.total ? `Comparing requirements, ${j.done.toLocaleString("en")} of ${j.total.toLocaleString("en")} pairs` : "Looking for likely links", waiting: `Opening ${j.name}`, reading: `Reading ${j.name}, page ${j.done} of ${j.total}`, grouping: j.ready ? "Finding better groups. You can start reviewing now." : "Sorting requirements into groups", naming: `Naming values, ${j.done} of ${j.total}. You can start reviewing now.` })[j.stage] || "Finishing";
 
