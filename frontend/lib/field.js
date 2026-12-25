@@ -1,7 +1,7 @@
 // Every requirement is one glowing dot. The same dots live behind every page and travel from one
 // arrangement to the next: a planet, groups, a sea, piles. Positions move on the graphics card,
 // so 10,000 dots stay smooth.
-import { moving } from "./motion";
+import { moving, touch } from "./motion";
 
 const VERT = `#version 300 es
 precision highp float;
@@ -38,7 +38,7 @@ void main() {
 }`;
 export const COLORS = ["#7C9BCB", "#EAF0FA", "#E5702D", "#FFFFFF", "#E5702D", "#F39A5E", "#7C9BCB", "#EAF0FA"];
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
-const ORDER = { ok: 0, new: 1, flag: 2, bad: 3 };
+export const ORDER = { ok: 0, new: 1, flag: 2, bad: 3 };
 export const look = r => r.broken || r.clash.length ? "bad" : r.flags.length ? "flag" : r.review ? "new" : "ok";
 const rand = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 // Sunflower order: dot n of a group, so any number of dots fills a neat circle.
@@ -51,7 +51,7 @@ function sphere(i, n, R) { const y = 1 - 2 * (i + .5) / n, r = Math.sqrt(1 - y *
 const FORMS = {
   // A planet of requirements with a belt of dust around it.
   planet(o) {
-    const small = W < 900, R = small ? Math.min(W * .36, 190) : Math.min(W * .235, H * .35), cx = small ? W * .5 : W * .735, cy = small ? H * (o.low ?? .77) : H * .52, m = rows.length, big = m ? Math.max(2.1, Math.min(8, R * 1.5 / Math.sqrt(m))) : 0;
+    const small = W < 900, R = small ? Math.min(W * .36, 190) : Math.min(W * .235, H * .35), cx = small ? W * .5 : W * .735, cy = small ? H * (rows.length ? .84 : .77) : H * .52, m = Math.min(rows.length, N), big = m ? Math.max(2.1, Math.min(8, R * 1.5 / Math.sqrt(m))) : 0;
     const shell = m >= 300 ? 0 : Math.floor((N - m) * .62), dim = small ? .5 : 1;
     return { spin: .22, center: [cx, cy], drift: 1.5, repel: 1, at: i => {
       if (i < m) return [...sphere(i, m, R), big, dim];
@@ -73,7 +73,7 @@ const FORMS = {
 };
 
 export function setRows(next, spare = 0) {
-  const n = Math.max(1700, next.length + spare), key = next.map(r => look(r)[0]).join("");
+  const n = touch ? Math.min(1500, Math.max(700, next.length)) : Math.max(1700, next.length + spare), key = next.map(r => look(r)[0]).join("");
   if (n === N && key === sig && gl) { rows = next; return; }
   sig = key; rows = next;
   if (gl) { allocate(n); if (wanted) arrange(...wanted); }
@@ -108,7 +108,7 @@ const LONG = 1900;
 export function arrange(name, options = {}, now = false) {
   wanted = [name, options];
   if (!gl || !W) return;
-  if (!N) allocate(Math.max(1700, rows.length));
+  if (!N) allocate(touch ? 700 : Math.max(1700, rows.length));
   const here = bake(); from.set(here.p); fromLook.set(here.l);
   const next = FORMS[name](options);
   for (let i = 0; i < N; i++) { const [x, y, z, size, alpha] = next.at(i), c = next.center; to[i * 3] = c ? x + c[0] : x; to[i * 3 + 1] = c ? y + c[1] : y; to[i * 3 + 2] = z; toLook[i * 2] = size; toLook[i * 2 + 1] = alpha; }
@@ -122,12 +122,13 @@ export function shock(x, y) { if (moving()) { blast = [x, y, performance.now()];
 export function wake() { if (!raf && gl) raf = requestAnimationFrame(draw); }
 function draw(now) {
   raf = 0;
+  if (touch && now - last < 24) return wake(); // about 30 pictures a second saves the battery
   if (!canvas.isConnected || document.hidden) return;
   const live = moving(); if (live) time += Math.min(.05, (now - last) / 1000); last = now;
   const age = blast ? (now - blast[2]) / 1000 : -1; if (age > 2.6) blast = null;
   gl.viewport(0, 0, canvas.width, canvas.height); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.uniform2f(uni.uSize, W, H); gl.uniform1f(uni.uT, Math.min(1, (now - began) / LONG)); gl.uniform1f(uni.uTime, time); gl.uniform1f(uni.uScroll, form.lock ? scrollY : 0);
-  gl.uniform1f(uni.uSpin, form.spin || 0); gl.uniform1f(uni.uDrift, form.drift || 0); gl.uniform1f(uni.uDpr, dpr); gl.uniform1f(uni.uRepel, live ? form.repel || 0 : 0);
+  gl.uniform1f(uni.uSpin, form.spin || 0); gl.uniform1f(uni.uDrift, form.drift || 0); gl.uniform1f(uni.uDpr, dpr); gl.uniform1f(uni.uRepel, live && !touch ? form.repel || 0 : 0);
   gl.uniform2f(uni.uCenter, ...(form.center || [0, 0])); gl.uniform2f(uni.uPointer, ...pointer); gl.uniform3f(uni.uBlast, blast?.[0] || 0, blast?.[1] || 0, blast ? age : -1);
   gl.drawArrays(gl.POINTS, 0, N);
   if (live) wake();
@@ -143,7 +144,11 @@ export function mount(el) {
   gl.uniform3fv(gl.getUniformLocation(program, "uColor"), COLORS.flatMap(rgb));
   for (const [n, size] of [["aFrom", 3], ["aTo", 3], ["aFromLook", 2], ["aToLook", 2], ["aKind", 2]]) { const at = gl.getAttribLocation(program, n); buffers[n] = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buffers[n]); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, size, gl.FLOAT, false, 0, 0); }
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clearColor(0, 0, 0, 0);
-  const size = () => { W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2); canvas.width = W * dpr; canvas.height = H * dpr; if (wanted) arrange(...wanted, form.name !== "none"); };
+  const size = () => {
+    // A phone's address bar slides away while scrolling and changes the height. The canvas is already tall enough.
+    if (touch && el.clientWidth === W) return;
+    W = el.clientWidth; H = el.clientHeight; dpr = Math.min(devicePixelRatio || 1, touch ? 1.5 : 2); canvas.width = W * dpr; canvas.height = H * dpr; if (wanted) arrange(...wanted, form.name !== "none");
+  };
   const point = e => { pointer = [e.clientX, e.clientY]; };
   size();
   addEventListener("resize", size); addEventListener("pointermove", point, { passive: true }); addEventListener("scroll", wake, { passive: true }); document.addEventListener("visibilitychange", wake);

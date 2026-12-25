@@ -2,8 +2,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore, go, byRoom } from "../lib/store";
 import { count, KINDS } from "../lib/ui";
-import { arrange, setRows, look, seedAt } from "../lib/field";
-import { setMood, useEntrance, useReveal, Roll, moving } from "../lib/motion";
+import { arrange, setRows, look, seedAt, COLORS, ORDER } from "../lib/field";
+import { setMood, useEntrance, useReveal, Roll, moving, touch } from "../lib/motion";
 import ScrollVelocity from "../reactbits/ScrollVelocity";
 import { Headline, Thread } from "./Bits";
 import { Mini } from "./Tube";
@@ -49,7 +49,7 @@ export default function Overview() {
       const next = piles.length && under(wordsAt) ? "piles" : under(tightAt) ? "tight" : under(groupsAt) ? "groups" : "top";
       if (next === scene.current) return;
       scene.current = next;
-      const placed = (ref, dots) => { const b = top(ref.current); arrange("placed", { x: b.left, y: b.top + scrollY, dots }); };
+      const placed = (ref, dots) => { if (touch) return arrange("sea", { alpha: .25 }); const b = top(ref.current); arrange("placed", { x: b.left, y: b.top + scrollY, dots }); };
       if (next === "groups") { setMood("deep"); placed(groupsAt, lay.current.g.dots); }
       else if (next === "piles") { setMood("deep"); placed(wordsAt, lay.current.p.dots); }
       else if (next === "tight") { setMood("warm"); arrange("sea", { alpha: .55 }); }
@@ -60,7 +60,8 @@ export default function Overview() {
 
   // ---------- pointing at dots ----------
   const [hover, setHover] = useState(null);
-  const point = e => { const b = groupsAt.current.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; let best = null, far = 14; for (const h of size.g.hits) { const m = Math.hypot(h[0] - x, h[1] - y); if (m < far) { far = m; best = h; } } setHover(best && { row: best[2], x: best[0], y: best[1], at: { x: e.clientX, y: e.clientY } }); };
+  const nearest = (e, far) => { const b = groupsAt.current.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; let best = null; for (const h of size.g.hits) { const m = Math.hypot(h[0] - x, h[1] - y); if (m < far) { far = m; best = h; } } return best; };
+  const point = e => { if (e.pointerType === "touch") return; const best = nearest(e, 14); setHover(best && { row: best[2], x: best[0], y: best[1], at: { x: e.clientX, y: e.clientY } }); };
   const words = useMemo(() => { const w = {}; for (const row of rows) for (const f of row.flags) if (f.kind === "vague") { const k = f.words.toLowerCase(); w[k] = (w[k] || 0) + 1; } return Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 8); }, [rows]);
   const clear = required ? Math.floor(100 * (required - unclear) / required) : 100;
 
@@ -73,9 +74,10 @@ export default function Overview() {
 
     <section className="chapter">
       <h2 className="huge-text" data-show>Every requirement</h2>
-      <p className="lead" data-show>Each dot is one requirement. Trouble gathers in the middle of its group. Point at a dot to read it, or click to open it.</p>
+      <p className="lead" data-show>Each dot is one requirement. Trouble gathers in the middle of its group. {touch ? "Tap a dot to open it." : "Point at a dot to read it, or click to open it."}</p>
       <div className="key" data-show>{[["ok", "Clear"], ["new", "To review"], ["flag", "Unclear wording"], ["bad", "In a broken budget or conflict"]].map(([c, t]) => <span key={c}><i className={c} />{t}</span>)}</div>
-      <div className="clusters" ref={groupsAt} style={{ height: size.g?.height, cursor: hover ? "pointer" : "" }} onPointerMove={e => size.g && point(e)} onPointerLeave={() => setHover(null)} onClick={e => { if (hover && !e.target.closest("button")) go("requirements/" + hover.row.id); }}>
+      <div className="clusters" ref={groupsAt} style={{ height: size.g?.height, cursor: hover ? "pointer" : "" }} onPointerMove={e => size.g && point(e)} onPointerLeave={() => setHover(null)} onClick={e => { const hit = !e.target.closest("button") && size.g && nearest(e, touch ? 24 : 14); if (hit) go("requirements/" + hit[2].id); }}>
+        {touch && size.g && <Dots dots={size.g.dots} rows={rows} height={size.g.height} />}
         {hover && <i className="halo" style={{ left: hover.x, top: hover.y }} />}
         {size.g && groups.map((g, i) => { const bad = g.all.filter(a => look(a[0]) === "bad").length, n = g.all.filter(a => a[0].flags.length).length; return <button key={g.name} title={g.name} style={size.g.names[i]} onClick={() => go("requirements?group=" + encodeURIComponent(g.name))}><b>{g.name}</b><span>{g.all.length.toLocaleString("en")}{n > 0 && <i className="amber">, {n} unclear</i>}{bad > 0 && <i className="red">, {bad} at risk</i>}</span></button>; })}
       </div>
@@ -88,12 +90,29 @@ export default function Overview() {
     </section>
 
     {required > 0 && <section className="chapter wordy">
-      {words.length > 0 && <div className="marquee" aria-hidden="true">{moving() ? <ScrollVelocity texts={[words.map(w => w[0]).join("   ") + "   "]} velocity={46} numCopies={8} className="vague" /> : <div className="vague still-row">{words.map(w => w[0]).join("   ")}</div>}</div>}
+      {words.length > 0 && <div className="marquee" aria-hidden="true">{moving() && !touch ? <ScrollVelocity texts={[words.map(w => w[0]).join("   ") + "   "]} velocity={46} numCopies={8} className="vague" /> : <div className="vague still-row">{words.map(w => w[0]).join("   ")}</div>}</div>}
       <h2 className="huge-text" data-show>Wording nobody can test</h2>
       <p className="lead" data-show>{unclear ? `${clear}% of requirements are clear. The rest say something that cannot be measured or checked.` : "No unclear wording found."}</p>
-      {unclear > 0 && <><div className="piles" ref={wordsAt} style={{ gridTemplateColumns: `repeat(${piles.length}, 1fr)`, paddingTop: size.p?.tall }}>{piles.map(x => <button key={x.kind} onClick={() => go("requirements?show=unclear&kind=" + x.kind)}><b>{x.all.length.toLocaleString("en")}</b><span>{x.name}</span></button>)}</div>
+      {unclear > 0 && <><div className="piles" ref={wordsAt} style={{ gridTemplateColumns: `repeat(${piles.length}, 1fr)`, paddingTop: size.p?.tall }}>{touch && size.p && <Dots dots={size.p.dots} height={size.p.tall} />}{piles.map(x => <button key={x.kind} onClick={() => go("requirements?show=unclear&kind=" + x.kind)}><b>{x.all.length.toLocaleString("en")}</b><span>{x.name}</span></button>)}</div>
         {words.length > 0 && <div className="words" data-show><h3>Most used vague words</h3><p>{words.map(([w, n]) => <button key={w} className="chip-btn" title={`Used ${n} times`} onClick={() => go("requirements?show=unclear&q=" + encodeURIComponent(w))}>{w} <small>{n}</small></button>)}</p></div>}</>}
     </section>}
     <Tip at={hover?.at}>{hover && <><b>{hover.row.ref}</b>{hover.row.text.length > 180 ? hover.row.text.slice(0, 180) + "\u2026" : hover.row.text}</>}</Tip>
   </div>;
+}
+
+// On phones the dots are part of the page, so they scroll with it exactly.
+function Dots({ dots, rows, height }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current, w = el.clientWidth, dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(1.2e7 / (w * height))), g = el.getContext("2d");
+    el.width = w * dpr; el.height = height * dpr; g.scale(dpr, dpr);
+    dots.forEach((d, i) => {
+      if (!d) return;
+      const kind = rows ? look(rows[i]) : "flag", color = COLORS[ORDER[kind]], r = d[2] * .96;
+      g.fillStyle = g.strokeStyle = color; g.globalAlpha = kind === "bad" ? .28 : .14; g.beginPath(); g.arc(d[0], d[1], r * (kind === "bad" ? 2.1 : 1.6), 0, 7); g.fill();
+      g.globalAlpha = 1; g.beginPath();
+      if (kind === "new") { g.lineWidth = r * .45; g.arc(d[0], d[1], r * .78, 0, 7); g.stroke(); } else { g.arc(d[0], d[1], r, 0, 7); g.fill(); }
+    });
+  }, [dots, rows, height]);
+  return <canvas ref={ref} className="dot-sheet" aria-hidden="true" style={{ height }} />;
 }

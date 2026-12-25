@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore, state, tell, api, load, refresh, undo, route } from "../lib/store";
 import { note } from "../lib/ui";
 import { addPdf, addByHand, addCsv, openProject, saveProject, saveReport, startOver, stopReading, progressText } from "../lib/actions";
-import { moving, setMoving, useMood } from "../lib/motion";
+import { moving, setMoving, touch, useMoving } from "../lib/motion";
 import ClickSpark from "../reactbits/ClickSpark";
 import Background from "./Background";
 import { Layers } from "./Layers";
@@ -17,7 +17,7 @@ import Compare from "./Compare";
 const VIEWS = { "": ["Overview", Overview], requirements: ["Requirements", Requirements], budgets: ["Budgets", Budgets], map: ["Map", MapView], compare: ["Compare", Compare] };
 export default function App() {
   const { snap, job, ready } = useStore(), name = snap ? route().name : "", [title, View] = VIEWS[name], main = useRef(null), first = useRef(true);
-  useMood();
+  useMoving();
   useEffect(() => {
     api("/api/status").then(s => { state.status = s; tell(); }, e => note(e.message, { bad: true }));
     load().then(p => { state.project = p || null; state.ready = true; return p ? refresh() : tell(); });
@@ -28,7 +28,7 @@ export default function App() {
   }, []);
   useEffect(() => { document.title = snap ? `${title} \u00b7 ReqBreak` : "ReqBreak"; if (first.current) first.current = !snap; else main.current?.focus({ preventScroll: true }); }, [name, !snap]);
   const waiting = !ready || (state.project && !snap);
-  return <ClickSpark sparkColor={["#EAF0FA", "#E5702D", "#F39A5E"]} sparkSize={12} sparkRadius={34} sparkCount={10} duration={520} disabled={!moving()} className="spark">
+  return <ClickSpark sparkColor={["#EAF0FA", "#E5702D", "#F39A5E"]} sparkSize={12} sparkRadius={34} sparkCount={10} duration={520} disabled={touch || !moving()} className="spark">
     <Background /><a className="skip" href="#main" onClick={e => { e.preventDefault(); main.current.focus(); }}>Skip to content</a>
     <Top name={name} open={!!snap} />
     <div id="progress" role="status" aria-live="polite">{job && <div className="glass"><span className="track"><i style={{ width: 100 * (job.total ? job.done / job.total : 0) + "%" }} /></span><span>{progressText(job)}</span>{job.run && <button className="link" onClick={stopReading}>Stop</button>}</div>}</div>

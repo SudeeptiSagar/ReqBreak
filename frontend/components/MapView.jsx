@@ -20,6 +20,7 @@ export default function MapView() {
   const lit = new Set([near]); if (near) m.lines.forEach(l => { if (l.from === near || l.to === near) { lit.add(l.from); lit.add(l.to); } });
   return <div className="page map-page" ref={page}>
     <div className="map-top"><div><Headline key={m.title} text={m.title} className="mid" /><p className="lead" data-in>{m.lead}</p></div>{m.budget && <div className="row" data-in><a className="btn big" href="#/map">Whole map</a><a className="btn main big" href={"#/budgets/" + m.budget}>Try other numbers</a></div>}</div>
+    <MapList m={m} />
     <div className="map-scroll"><svg ref={art} className={"map" + (near ? " hover" : "")} viewBox={`-14 0 ${m.width + 28} ${m.height + 14}`} aria-label="Dependency map">
       <defs><linearGradient id="wire" x1="0" x2="1"><stop offset="0" stopColor="#7C9BCB" /><stop offset="1" stopColor="#E5702D" /></linearGradient><linearGradient id="pane" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#EAF0FA" stopOpacity=".26" /><stop offset="1" stopColor="#F39A5E" stopOpacity=".1" /></linearGradient><linearGradient id="hot" x1="0" x2="1"><stop offset="0" stopColor="#FFFFFF" /><stop offset="1" stopColor="#E5702D" /></linearGradient></defs>
       {m.lines.map(l => <g key={l.from + ">" + l.to} className={"wire" + (l.bad ? " bad" : "") + (l.from === near || l.to === near ? " lit" : "")}><path className="rail" d={l.d} /><path className="pulse" d={l.d} /></g>)}
@@ -28,4 +29,12 @@ export default function MapView() {
         <title>{`${n.title}. ${n.sub}`}</title><rect width={n.w} height={n.h} rx={22} /><text x={22} y={n.sub ? 29 : 39}>{n.short}</text>{n.sub && <text className="sub" x={22} y={50}>{n.shortSub}</text>}</g></g>)}
     </svg></div>
   </div>;
+}
+
+// Three columns do not fit a phone. The same map reads from top to bottom there.
+function MapList({ m }) {
+  const name = new Map(m.boxes.map(b => [b.id, b]));
+  const card = b => { const from = m.lines.filter(l => l.to === b.id).map(l => name.get(l.from)), to = m.lines.filter(l => l.from === b.id).map(l => name.get(l.to));
+    return <a key={b.id} className={"card" + (b.bad ? " bad" : "")} href={b.to ? "#/" + b.to : undefined}><b>{b.title}</b>{b.sub && <span>{b.sub}</span>}{!m.budget && b.col === 1 && (from.length > 0 || to.length > 0) && <small>{from.length > 0 && `From ${from.map(x => x.title).join(", ")}`}{from.length > 0 && to.length > 0 && <br />}{to.length > 0 && `Into ${to.map(x => x.title).join(", ")}`}</small>}</a>; };
+  return <div className={"map-list" + (m.budget ? " chain" : "")}>{m.heads.map((h, c) => { const mine = m.boxes.filter(b => b.x === h.x); return !m.budget && c === 0 ? null : <section key={h.title}><h2>{h.title}</h2>{mine.map(card)}</section>; })}</div>;
 }

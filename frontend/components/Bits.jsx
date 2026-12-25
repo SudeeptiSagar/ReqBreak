@@ -3,9 +3,9 @@ import { useEffect, useRef } from "react";
 import { animate, svg, onScroll } from "animejs";
 import MagnetBit from "../reactbits/Magnet";
 import VariableProximity from "../reactbits/VariableProximity";
-import { moving } from "../lib/motion";
+import { moving, touch } from "../lib/motion";
 
-export const Magnet = ({ children }) => <MagnetBit padding={50} magnetStrength={4} disabled={!moving()} wrapperClassName="magnet">{children}</MagnetBit>;
+export const Magnet = ({ children }) => <MagnetBit padding={50} magnetStrength={4} disabled={touch || !moving()} wrapperClassName="magnet">{children}</MagnetBit>;
 
 // A headline whose letters lean towards the pointer, and rise in one by one.
 export function Headline({ text, className = "", tag: Tag = "h1" }) {
@@ -17,7 +17,7 @@ export function Headline({ text, className = "", tag: Tag = "h1" }) {
     const run = animate(letters, { opacity: [0, 1], y: ["1.1em", "0em"], rotate: [14, 0], duration: 1100, delay: (_, i) => i * 22, ease: "outElastic(1, .75)", onComplete: () => letters.forEach(l => { l.style.transform = l.style.opacity = ""; }) });
     return () => { run.cancel(); letters.forEach(l => { l.style.transform = l.style.opacity = ""; }); };
   }, [text]);
-  return <Tag ref={box} className={"big " + className}>{moving()
+  return <Tag ref={box} className={"big " + className}>{moving() && !touch
     ? <VariableProximity label={text} containerRef={box} radius={210} falloff="gaussian" fromFontVariationSettings="'wght' 720, 'wdth' 112" toFontVariationSettings="'wght' 900, 'wdth' 125" /> : text}</Tag>;
 }
 
@@ -25,7 +25,7 @@ export function Headline({ text, className = "", tag: Tag = "h1" }) {
 export function Thread({ page }) {
   const line = useRef(null);
   useEffect(() => {
-    if (!moving() || !page.current) return;
+    if (!moving() || touch || !page.current) return; // redrawing a page-high line on every scroll is too much for a phone
     const run = animate(svg.createDrawable(line.current), { draw: ["0 .06", ".25 1"], ease: "linear", autoplay: onScroll({ target: page.current, enter: "top top", leave: "bottom bottom", sync: .35 }) });
     return () => run.revert();
   }, []);

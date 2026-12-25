@@ -7,6 +7,9 @@ const quiet = typeof matchMedia === "undefined" ? { matches: false } : matchMedi
 const saved = () => { try { return localStorage.getItem("motion"); } catch { return null; } };
 let on = saved() ? saved() === "on" : !quiet.matches;
 export const moving = () => on;
+// Phones and tablets scroll the page apart from any drawing, and get hot. They get a calmer version.
+export const touch = typeof matchMedia !== "undefined" && matchMedia("(hover: none) and (pointer: coarse)").matches;
+if (typeof document !== "undefined") document.documentElement.classList.toggle("touch", touch);
 
 // ---------- the mood of the background: which colours, how fast ----------
 const P = { black: "#000000", ink: "#10182B", navy: "#2A3E5F", orange: "#E5702D" };
@@ -32,6 +35,7 @@ export function setMood(name) {
   trip = animate(go, { t: 1, duration: 1500, ease: "inOutSine", onUpdate: put });
 }
 export const useMood = () => { useSyncExternalStore(listen, () => ticks, () => 0); return mood; };
+export const useMoving = () => useSyncExternalStore(listen, () => on, () => true); // redraws only when motion is switched
 export function setMoving(next) {
   on = next;
   try { localStorage.setItem("motion", on ? "on" : "off"); } catch { /* private window: lasts until the page closes */ }
@@ -46,7 +50,7 @@ export function useEntrance(key) {
   useEffect(() => {
     const all = ref.current?.querySelectorAll("[data-in]");
     if (!on || !all?.length) return;
-    const run = animate(all, { opacity: [0, 1], y: [46, 0], scale: [.96, 1], filter: ["blur(14px)", "blur(0px)"], duration: 1000, delay: stagger(75), ease: "outExpo", onComplete: () => all.forEach(e => { e.style.filter = e.style.transform = e.style.opacity = ""; }) });
+    const run = animate(all, { opacity: [0, 1], ...touch ? { y: [24, 0], duration: 600 } : { y: [46, 0], scale: [.96, 1], filter: ["blur(14px)", "blur(0px)"], duration: 1000 }, delay: stagger(75), ease: "outExpo", onComplete: () => all.forEach(e => { e.style.filter = e.style.transform = e.style.opacity = ""; }) });
     return () => { run.cancel(); all.forEach(e => { e.style.filter = e.style.transform = e.style.opacity = ""; }); };
   }, [key]);
   return ref;
@@ -61,7 +65,7 @@ export function useReveal(ref, key) {
       const fresh = seen.filter(s => s.isIntersecting).map(s => s.target);
       if (!fresh.length) return;
       fresh.forEach(e => eye.unobserve(e));
-      animate(fresh, { opacity: [0, 1], y: [60, 0], rotateX: [-24, 0], filter: ["blur(10px)", "blur(0px)"], duration: 1000, delay: stagger(65), ease: "outExpo", onComplete: () => fresh.forEach(e => { e.style.filter = e.style.transform = ""; }) });
+      animate(fresh, { opacity: [0, 1], ...touch ? { y: [22, 0], duration: 500 } : { y: [60, 0], rotateX: [-24, 0], filter: ["blur(10px)", "blur(0px)"], duration: 1000 }, delay: stagger(65), ease: "outExpo", onComplete: () => fresh.forEach(e => { e.style.filter = e.style.transform = ""; }) });
     }, { rootMargin: "0px 0px -8% 0px" });
     all.forEach(e => eye.observe(e));
     return () => { eye.disconnect(); all.forEach(e => { e.style.opacity = ""; }); };
@@ -95,7 +99,7 @@ export function shatter(bar) {
   animate(ring, { scale: [0, 26], opacity: [.9, 0], duration: 1100, ease: "outExpo", onComplete: () => ring.remove() });
   const canvas = Object.assign(document.createElement("canvas"), { className: "shards", width: innerWidth * dpr, height: innerHeight * dpr }), g = canvas.getContext("2d");
   document.body.append(canvas);
-  const bits = Array.from({ length: 120 }, () => { const s = 4 + Math.random() * 18, a = Math.random() * 6.28, v = 3 + Math.random() * 15; return { x: cx + Math.random() * Math.max(14, box.width), y: box.top + Math.random() * box.height, s, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 5, a, va: (Math.random() - .5) * .4, p: [0, 1, 2].map(i => [Math.cos(i * 2.1 + a) * s * (.5 + Math.random() * .5), Math.sin(i * 2.1 + a) * s * (.5 + Math.random() * .5)]), c: ["#FFFFFF", "#E5702D", "#F39A5E", "#7C9BCB"][Math.floor(Math.random() * 4)] }; });
+  const bits = Array.from({ length: touch ? 60 : 120 }, () => { const s = 4 + Math.random() * 18, a = Math.random() * 6.28, v = 3 + Math.random() * 15; return { x: cx + Math.random() * Math.max(14, box.width), y: box.top + Math.random() * box.height, s, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 5, a, va: (Math.random() - .5) * .4, p: [0, 1, 2].map(i => [Math.cos(i * 2.1 + a) * s * (.5 + Math.random() * .5), Math.sin(i * 2.1 + a) * s * (.5 + Math.random() * .5)]), c: ["#FFFFFF", "#E5702D", "#F39A5E", "#7C9BCB"][Math.floor(Math.random() * 4)] }; });
   const began = performance.now(); let last = began;
   const draw = now => {
     const t = (now - began) / 1700, k = Math.min(2.5, (now - last) / 16.7); last = now;

@@ -14,12 +14,12 @@ const fromRoute = at => { const get = k => at.query.get(k) || ""; return { show:
 
 export default function Requirements() {
   const { snap } = useStore(), at = route(), [see, setSee] = useState(() => fromRoute(at)), [current, setCurrent] = useState(at.id || null), [checked, setChecked] = useState(() => new Set());
-  const scroll = useRef(null), search = useRef(null), side = useRef(null), jump = useRef(at.id ? "middle" : ""), spot = useRef(0), [win, setWin] = useState([0, 20]), page = useEntrance("requirements");
+  const scroll = useRef(null), search = useRef(null), side = useRef(null), jump = useRef(at.id ? "middle" : ""), spot = useRef(0), [win, setWin] = useState([0, 20]), page = useEntrance("requirements"), [sheet, setSheet] = useState(!!at.id);
   useEffect(() => { setRows(snap.rows); }, [snap.rows]);
   useEffect(() => { setMood("dusk"); arrange("sea", { alpha: .28 }); }, []);
   // A link inside the app sets the filters, or picks one requirement.
   const seen = useRef(at.key);
-  useEffect(() => { if (seen.current === at.key) return; seen.current = at.key; if (at.id) { if (!snap.rows.some(r => r.id === at.id && passes(r, see))) setSee({ show: "all", kind: "", q: "", group: "" }); jump.current = "middle"; setCurrent(at.id); } else { setSee(fromRoute(at)); setCurrent(null); setChecked(new Set()); if (scroll.current) scroll.current.scrollTop = 0; } }, [at.key]);
+  useEffect(() => { if (seen.current === at.key) return; seen.current = at.key; if (at.id) { if (!snap.rows.some(r => r.id === at.id && passes(r, see))) setSee({ show: "all", kind: "", q: "", group: "" }); jump.current = "middle"; setCurrent(at.id); setSheet(true); } else { setSheet(false); setSee(fromRoute(at)); setCurrent(null); setChecked(new Set()); if (scroll.current) scroll.current.scrollTop = 0; } }, [at.key]);
 
   const rows = useMemo(() => snap.rows.filter(r => passes(r, see)), [snap.rows, see]);
   const found = rows.findIndex(r => r.id === current), n = found >= 0 ? found : Math.min(spot.current, rows.length - 1), row = rows[n];
@@ -38,7 +38,7 @@ export default function Requirements() {
 
   const filter = next => { setSee({ ...see, ...next }); scroll.current.scrollTop = 0; };
   const tick = id => { const next = new Set(checked); next.has(id) ? next.delete(id) : next.add(id); setChecked(next); };
-  const pick = (id, how) => { jump.current = how || ""; setCurrent(id); };
+  const pick = (id, how) => { jump.current = how || ""; setCurrent(id); if (!how) setSheet(true); };
   function keys(e) {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target !== e.currentTarget) return;
     const step = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1, PageDown: 12, PageUp: -12 }[e.key];
@@ -66,7 +66,8 @@ export default function Requirements() {
           <input type="checkbox" tabIndex={-1} checked={checked.has(r.id)} aria-label={`Select ${r.ref}`} onChange={() => tick(r.id)} /><span className="id">{r.ref}</span><span title={r.text}>{r.text.slice(lead(r))}</span><span className="val" title={r.value}>{r.value}</span><span className="g-col words-cell">{[...new Set(r.flags.map(f => f.kind === "several" ? "several in one" : f.words))].join(", ")}</span><span className={"st" + (st[2] ? " bad" : "")} title={st[0]}>{st[1]}</span></div>; })}
       </div></div>
     </section>
-    <aside className="side glass" aria-label="Selected requirement" ref={side} data-in>{row ? <Panel key={row.id} row={row} snap={snap} /> : <p className="quiet">Select a requirement to see its source.</p>}</aside>
+    {sheet && <div className="shade" onClick={() => setSheet(false)} />}
+    <aside className={"side glass" + (sheet ? " up" : "")} aria-label="Selected requirement" ref={side} data-in><button className="btn shut" onClick={() => setSheet(false)}>Close</button>{row ? <Panel key={row.id} row={row} snap={snap} /> : <p className="quiet">Select a requirement to see its source.</p>}</aside>
   </div>;
 }
 const passes = (r, s) => SHOWS.find(x => x[0] === s.show)[2](r) && (!s.kind || r.flags.some(f => f.kind === s.kind)) && (!s.group || r.groupName === s.group) && (!s.q || r.find.includes(s.q.toLowerCase()));
