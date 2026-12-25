@@ -10,4 +10,4 @@ ENV REQBREAK_NO_MODEL=1 REQBREAK_MAX_MB=20 PORT=8080
 RUN useradd --no-create-home runner
 USER runner
 EXPOSE 8080
-CMD ["python", "app.py"]
+CMD ["python", "app.py", "--host", "0.0.0.0"]

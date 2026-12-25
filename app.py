@@ -17,17 +17,25 @@ def free_port(first):
     return first
 
 
-def main():
-    hosted = "PORT" in os.environ  # set by hosting services
+def settings(argv=None):
+    """Only --host opens ReqBreak to other computers. PORT picks the port and nothing else."""
     parser = argparse.ArgumentParser(description="Change one requirement and see what breaks.")
-    parser.add_argument("--host", default="0.0.0.0" if hosted else "127.0.0.1")
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="0.0.0.0 lets other computers on the network open it")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", 0)))
     parser.add_argument("--no-browser", action="store_true")
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def main():
+    args = settings()
+    local = args.host in ("127.0.0.1", "localhost", "::1")
     port = args.port or free_port(8600)
     address = f"http://localhost:{port}"
     print(f"\n  ReqBreak is running at {address}\n  Press Ctrl+C to stop it.\n", flush=True)
-    if not hosted and not args.no_browser:
+    if not local:
+        print("  Other computers on your network can open it too.\n", flush=True)
+    if local and not args.no_browser:
         threading.Timer(1.0, webbrowser.open, [address]).start()
     uvicorn.run("reqbreak.web.server:app", host=args.host, port=port, log_level="warning")
 

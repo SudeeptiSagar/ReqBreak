@@ -1,9 +1,9 @@
-import { h, count } from "./ui.js";
+import { h, count, sign } from "./ui.js";
 import { state, byRoom, viewOf, rowOfItem } from "./store.js";
 import { go, route } from "./app.js";
 
-const MOST_NODES = 12, W = 1240, BOX = 46, GAP = 12, TOP = 34;
-const COLS = [{ x: 0, w: 290 }, { x: 455, w: 330 }, { x: 950, w: 290 }];
+const MOST_NODES = 12, W = 1120, BOX = 46, GAP = 12, TOP = 34;
+const COLS = [{ x: 0, w: 290 }, { x: 395, w: 330 }, { x: 830, w: 290 }];
 const cut = (s, n) => s.length > n ? s.slice(0, n - 1).trimEnd() + "\u2026" : s;
 
 // Never more than 12 boxes in a column. The whole project first, then one budget at a time.
@@ -24,6 +24,7 @@ function build() {
 
 const node = (id, title, sub, extra = {}) => ({ id, title, sub, ...extra });
 const budgetNode = (b, extra) => { const v = viewOf(b.id); return node(b.id, b.name, v.message, { bad: v.status === "break", to: "map/" + b.id, ...extra }); };
+const limitNode = b => { const [op, ...size] = viewOf(b.id).limit.split(" "); return node(b.limit, state.byId.get(b.limit).name, `${sign(op)} ${size.join(" ")}`, { bad: viewOf(b.id).status === "break", to: "requirements/" + rowOfItem(b.limit) }); };
 // Budgets whose limit is itself a part of another budget sit one step earlier.
 const feeds = (a, b) => b.terms.includes(a.limit);
 
@@ -47,9 +48,16 @@ function whole(p, real) {
   }
   const middle = mid.map(b => budgetNode(b));
   if (hidden) middle.push(node("more", `${hidden} more with room to spare`, "Find them under Budgets", { plain: true, to: "budgets" }));
+  // When no budget feeds another, the last column is free to show the limits.
+  const limits = new Map();
+  if (!right.length) for (const b of mid) {
+    const n = limitNode(b), same = limits.get(n.id);
+    limits.set(n.id, same ? { ...same, bad: same.bad || n.bad } : n);
+    link(b.id, n.id, n.bad);
+  }
   const tidy = nodes => nodes.map(n => { const ys = edges.filter(e => e.from === n.id).map(e => middle.findIndex(m => m.id === e.to)); return [n, ys.reduce((a, b) => a + b, 0) / (ys.length || 1)]; }).sort((a, b) => a[1] - b[1]).map(x => x[0]);
-  return [h("div", { className: "map-top" }, h("div", {}, h("h1", {}, "What feeds what"), h("p", { className: "quiet" }, "Budgets with the least room come first. Choose one to see its parts.")),), 
-    draw([["Groups", tidy(left)], ["Budgets", middle], [right.length ? "Budgets they feed into" : "", right.map(b => budgetNode(b))]], edges)];
+  return [h("div", { className: "map-top" }, h("div", {}, h("h1", {}, "What feeds what"), h("p", { className: "quiet" }, "Budgets with the least room come first. Choose one to see its parts and limit.")),), 
+    draw([["Groups", tidy(left)], ["Budgets", middle], right.length ? ["Budgets they feed into", right.map(b => budgetNode(b))] : ["Limits", [...limits.values()]]], edges)];
 }
 
 function one(p, budget, real) {
@@ -58,11 +66,11 @@ function one(p, budget, real) {
   const source = id => real.find(b => b.limit === id && b.id !== budget.id);
   const left = shown.map(x => { const from = source(x.id), item = state.byId.get(x.id); return from ? node(x.id, item.name, `${x.text}, from ${from.name}`, { to: "map/" + from.id, bad: viewOf(from.id).status === "break" }) : node(x.id, item.name, x.text, { to: "requirements/" + rowOfItem(x.id) }); });
   if (rest) left.push(node("rest", `${rest} smaller parts`, "", { plain: true, to: "budgets/" + budget.id }));
-  const next = real.filter(b => b.id !== budget.id && (feeds(budget, b) || b.terms.some(t => budget.terms.includes(t)))).slice(0, MOST_NODES);
-  const edges = [...left.map(n => ({ from: n.id, to: budget.id, bad })), ...next.map(b => ({ from: budget.id, to: b.id, bad: viewOf(b.id).status === "break" }))];
+  const next = real.filter(b => b.id !== budget.id && (feeds(budget, b) || b.terms.some(t => budget.terms.includes(t)))).slice(0, MOST_NODES - 1);
+  const edges = [...left.map(n => ({ from: n.id, to: budget.id, bad })), { from: budget.id, to: budget.limit, bad }, ...next.map(b => ({ from: budget.id, to: b.id, bad: viewOf(b.id).status === "break" }))];
   return [h("div", { className: "map-top" }, h("div", {}, h("h1", {}, budget.name), h("p", { className: bad ? "red" : "quiet" }, `${v.total} in total, limit ${v.limit.replace(/^[<>=]+ /, "")}. ${v.message[0].toUpperCase() + v.message.slice(1)}.`)),
     h("div", { className: "row" }, h("a", { className: "btn", href: "#/map" }, "Whole map"), h("a", { className: "btn main", href: "#/budgets/" + budget.id }, "Try other numbers"))),
-    draw([["Parts, biggest first", left], ["Budget", [budgetNode(budget, { main: true, to: "budgets/" + budget.id })]], [next.length ? "Shares parts with, or feeds into" : "", next.map(b => budgetNode(b))]], edges)];
+    draw([["Parts, biggest first", left], ["Budget", [budgetNode(budget, { main: true, to: "budgets/" + budget.id })]], [next.length ? "Limit, then budgets linked to this one" : "Limit", [limitNode(budget), ...next.map(b => budgetNode(b))]]], edges)];
 }
 
 function draw(columns, edges) {

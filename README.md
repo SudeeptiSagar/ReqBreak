@@ -57,7 +57,7 @@ For documents without numbered chapters, `ollama pull all-minilm` (46 MB) also g
 1. **Add a PDF** with selectable text. You can also type values by hand or import a CSV.
 2. **Requirements:** check each value against its sentence, then accept, edit or reject it. Unclear wording is marked. Keys: `j` and `k` move, `a` accepts, `r` rejects, `x` selects, `/` searches.
 3. **Budgets:** use a suggested formula, or choose the parts and the limit yourself. Type another number to see at once what breaks, and how far each part can go.
-4. **Map:** see which parts feed which budgets.
+4. **Map:** see which parts feed which budgets, and the limit each one must meet.
 5. **Compare:** add a newer version of the PDF to see what changed and which budgets it would break.
 6. **File:** save the project, or download a report with every calculation and source.
 
@@ -95,7 +95,7 @@ We wrote both sample PDFs, so they are easy cases. We have not measured how good
 
 ## Put it on a server
 
-The `Dockerfile` runs ReqBreak without a model. Uploaded PDFs are read in memory, kept for at most an hour, and never written to disk. There are no accounts: each person's project stays in their own browser.
+The `Dockerfile` runs ReqBreak without a model. To host it another way, add `--host 0.0.0.0`: without that, only the computer it runs on can open it. Uploaded PDFs are read in memory, kept for at most an hour, and never written to disk. There are no accounts: each person's project stays in their own browser.
 
 ## For developers
 
