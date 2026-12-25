@@ -51,7 +51,8 @@ def process(candidate, page_text, model, prompt, num_ctx):
     kept, dropped = [], []
     for raw in suggest(candidate.sentence, candidate.before, candidate.after, model, prompt, num_ctx):
         try:
-            problem = problem_with(raw, page_text, candidate.sentence)
+            problem = (problem_with(raw, page_text, candidate.sentence) if raw.get("keep", True)
+                       else "not a statement about this system")
             item = None if problem else clean({**raw, "quote": exact_quote(raw["quote"], candidate.sentence)})
         except (KeyError, ValueError) as error:
             problem = f"bad item: {error}"
@@ -85,7 +86,7 @@ def main(default_model, default_out):
     parser.add_argument("--pdfs", default="data/pure")
     parser.add_argument("--out", default=default_out)
     parser.add_argument("--model", default=default_model)
-    parser.add_argument("--prompt", default="v1")
+    parser.add_argument("--prompt", default="judge")
     parser.add_argument("--num-ctx", type=int, default=4096)
     parser.add_argument("--stop", default="07:45", help="HH:MM, or 'never'")
     parser.add_argument("--start-at", type=int, default=1, help="first position")

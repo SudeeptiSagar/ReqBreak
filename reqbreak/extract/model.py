@@ -6,6 +6,7 @@ import requests
 from reqbreak.schema import number_text
 
 from .normalize import standard_unit
+from .quantities import find_quantities, quote_around
 
 OLLAMA_URL = "http://127.0.0.1:11434"
 OPS = ["==", "<", "<=", ">", ">="]
@@ -72,18 +73,26 @@ TARGET: The pump runs at 24 V and shall start within 1.5 seconds.
 PROMPTS = {"v1": _RULES, "v2": _RULES + _EXAMPLES, "v3": _V3}
 
 
+# The better way: code finds each number and its rule, the model says what it means.
+JUDGE = """You read engineering documents. Code has already found every number with a unit in the TARGET sentence.
+Answer for every numbered quantity in the list, in order.
+
+- name: 2 to 6 words saying what is measured, such as "sensor response time". Use words from the sentence.
+- keep: true if the sentence states this quantity about the system, its use or the project. Estimates, settings, percentages, short table rows and fragments all count.
+  false only if it is part of a name, a document, table or section number, a unit definition, or general background that is not about this system."""
+
+
 class ModelError(Exception):
     """The model answered, but the answer is unusable."""
 
 
-def suggest(sentence, before="", after="", model="qwen3:8b", prompt="v1", num_ctx=4096, timeout=180):
-    """Raw suggestions for one sentence. Raises requests errors or ModelError."""
+def _chat(model, system, user, schema, num_ctx, timeout):
     response = requests.post(f"{OLLAMA_URL}/api/chat", timeout=timeout, json={
-        "model": model, "stream": False, "think": False, "format": RESPONSE_SCHEMA, "keep_alive": "30m",
+        "model": model, "stream": False, "think": False, "format": schema, "keep_alive": "30m",
         "options": {"temperature": 0, "num_ctx": num_ctx, "num_predict": 1200, "seed": 1},
         "messages": [
-            {"role": "system", "content": PROMPTS[prompt]},
-            {"role": "user", "content": f"BEFORE: {before}\nTARGET: {sentence}\nAFTER: {after}"},
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
         ],
     })
     response.raise_for_status()
@@ -91,10 +100,42 @@ def suggest(sentence, before="", after="", model="qwen3:8b", prompt="v1", num_ct
     if body.get("done_reason") == "length":
         raise ModelError("answer cut off")
     try:
-        items = json.loads(body["message"]["content"])["items"]
+        return json.loads(body["message"]["content"])["items"]
     except (KeyError, TypeError, ValueError) as error:
         raise ModelError(f"bad answer: {error}") from None
-    return items
+
+
+def _judge(sentence, before, after, model, num_ctx, timeout):
+    found = find_quantities(sentence)
+    if not found:
+        return []
+    schema = {"type": "object", "properties": {"items": {
+        "type": "array", "minItems": len(found), "maxItems": len(found), "items": {
+            "type": "object",
+            "properties": {"number": {"type": "integer"}, "name": {"type": "string"},
+                           "keep": {"type": "boolean"}},
+            "required": ["number", "name", "keep"]}}}, "required": ["items"]}
+    # Show a few words of context, because the same number can appear twice.
+    listed = "\n".join(f"{n}. {q.value} {q.unit}   in: ...{sentence[max(0, q.start - 40):q.end + 25]}..."
+                       for n, q in enumerate(found, 1))
+    answers = _chat(model, JUDGE, f"BEFORE: {before}\nTARGET: {sentence}\nAFTER: {after}\n\nQUANTITIES:\n{listed}",
+                    schema, num_ctx, timeout)
+    by_number = {a["number"]: a for a in answers}
+    if set(by_number) != set(range(1, len(found) + 1)):
+        raise ModelError("the model did not answer for every number")
+    return [{"quote": quote_around(sentence, q), "name": by_number[n]["name"], "op": q.op,
+             "value": q.value, "unit": q.unit, "keep": by_number[n]["keep"] and not q.is_name} for n, q in enumerate(found, 1)]
+
+
+def suggest(sentence, before="", after="", model="qwen3:8b", prompt="judge", num_ctx=4096, timeout=180):
+    """Raw suggestions for one sentence. Raises requests errors or ModelError.
+
+    prompt "judge": code finds the numbers and rules, and the model explains them. "v1" to "v3": the model does both.
+    """
+    if prompt == "judge":
+        return _judge(sentence, before, after, model, num_ctx, timeout)
+    return _chat(model, PROMPTS[prompt], f"BEFORE: {before}\nTARGET: {sentence}\nAFTER: {after}",
+                 RESPONSE_SCHEMA, num_ctx, timeout)
 
 
 def clean(raw):

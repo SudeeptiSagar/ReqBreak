@@ -15,7 +15,7 @@ class ExtractionError(Exception):
     """A problem the user can act on. Safe to show on screen."""
 
 
-def suggest_from_pdf(source, doc=None, model="qwen3:8b", prompt="v1", first_id=1, progress=None):
+def suggest_from_pdf(source, doc=None, model="qwen3:8b", prompt="judge", first_id=1, progress=None):
     """Return (list of suggested Requirement, log of dropped or failed sentences).
 
     source: a path or the PDF bytes. doc: file name to show, needed for bytes.

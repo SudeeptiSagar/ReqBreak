@@ -24,15 +24,18 @@ def read(name):
 
 parser = argparse.ArgumentParser()
 parser.add_argument("run")
-parser.add_argument("--split", choices=["tuning", "reported"], required=True)
+parser.add_argument("--split", choices=["tuning", "reported", "fresh"], required=True)
 args = parser.parse_args()
-labels = merge_labels({**read("person1"), **read("person2")}, {**read("check1"), **read("check2")})
-source = "human"
-if len(labels) < 100:
-    labels, source = merge_labels(read("claude"), {}), "AI (labels/README.md)"
+if args.split == "fresh":  # labelled after the extraction code was frozen
+    labels, source, positions = merge_labels(read("fresh"), {}), "AI (labels/README.md)", range(601, 651)
+else:
+    labels = merge_labels({**read("person1"), **read("person2")}, {**read("check1"), **read("check2")})
+    source = "human"
+    if len(labels) < 100:
+        labels, source = merge_labels(read("claude"), {}), "AI (labels/README.md)"
+    positions = range(1, 101, 2) if args.split == "tuning" else range(2, 101, 2)
 print(f"Labels: {source}", file=sys.stderr)
-positions = range(1, 101, 2) if args.split == "tuning" else range(2, 101, 2)
 result = score(labels, read_lines(Path(args.run) / "results.jsonl"), positions)
-if args.split == "reported":
+if args.split != "tuning":
     del result["mistakes"]
 print(json.dumps(result, indent=2))
