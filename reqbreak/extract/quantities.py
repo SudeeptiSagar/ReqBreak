@@ -12,9 +12,9 @@ _ONE = rf"(?:%|(?:{UNITS})(?<!\bin)|in(?!\s+[a-z\d]))"
 _UNIT = rf"{_ONE}(?:\s?/\s?(?:sec|s|min|hour|h|day|d)\b|\s+per\s+(?:second|minute|hour|day|week|month|year)\b)?(?![\w/]|-\d)"
 _GAP = r"[\s-]?"
 _QUANTITY = re.compile(
-    rf"(?<![\w.,/$])(?<![A-Za-z]-)(?P<a>{_SIGN}{_DIGITS})(?:{_GAP}(?P<ua>{_UNIT}))?\s*(?:-|\u2013|\u2014|\bto\b|\bor\b|\band\b)\s*"
+    rf"(?<![\w.,/$^])(?<![A-Za-z^]-)(?P<a>{_SIGN}{_DIGITS})(?:{_GAP}(?P<ua>{_UNIT}))?\s*(?:-|\u2013|\u2014|\bto\b|\bor\b|\band\b)\s*"
     rf"(?P<b>[-+\u2212]?{_DIGITS}){_GAP}(?P<ub>{_UNIT})"
-    rf"|(?<![\w.,/$])(?<![A-Za-z]-)(?P<v>{_SIGN}{_DIGITS}){_GAP}(?P<u>{_UNIT})")
+    rf"|(?<![\w.,/$^])(?<![A-Za-z^]-)(?P<v>{_SIGN}{_DIGITS}){_GAP}(?P<u>{_UNIT})")
 
 
 @dataclass(frozen=True)
@@ -33,11 +33,11 @@ def _number(text):
 
 # Words that set the rule. Loose ones may stand a few words before the number
 # ("a minimum data rate of 10 Hz"); tight ones must touch it ("over 5 kg", not "over the 5 kg range").
-_NO = r"(?:no|not|never|cannot|can't|nor|without)\b[^.;]{0,60}?"
+_NO = r"(?:\b(?:no|not|never|cannot|nor|without)|n['\u2019]t)\b[^.;]{0,60}?"
 _CUES = [(op, re.compile(pattern, re.I)) for op, pattern in (
     ("<=", rf"{_NO}\b(?:more|greater|longer|later|higher|larger|over|above)\b(?:\s+than)?"),
     ("<=", r"\bnot\s+(?:to\s+)?exceed(?:ing)?\b|\bwithout\s+exceeding\b"),
-    (">=", r"\b(?:no|not)\s+(?:be\s+)?(?:less|fewer|lower|shorter|smaller)\s+than\b"),
+    (">=", r"(?:\b(?:no|not|never|cannot)|n['\u2019]t)\s+(?:be\s+)?(?:less|fewer|lower|shorter|smaller)\s+than\b"),
     ("<=", r"\bwithin\b|\bat\s+most\b|\bup\s+to\b|\bmax(?:imum|\.)?(?!\w)|\blimited\s+to\b|\u2264|<\s?/?\s?="),
     (">=", r"\bat\s+least\b|\bmin(?:imum|\.)(?!\w)|\u2265|>\s?/?\s?="),
     ("<", r"\b(?:less|fewer|shorter|lower|smaller)\s+than\b|(?:\bunder|\bbelow|<)\s*$"),

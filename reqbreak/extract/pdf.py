@@ -6,13 +6,27 @@ import requests
 
 from reqbreak.schema import Requirement
 
-from .candidates import Candidate, find_candidates, page_texts
+from .candidates import Candidate, page_texts
 from .model import ModelError
+from .quantities import find_quantities
 from .run import model_ready, process
+from .sentences import split_page
 
 
 class ExtractionError(Exception):
     """A problem the user can act on. Safe to show on screen."""
+
+
+def _rows(doc, pages):
+    """(doc, page, before, sentence, after) for every sentence with a number and a unit."""
+    rows = []
+    for number, text in enumerate(pages, 1):
+        parts = split_page(text)
+        for i, sentence in enumerate(parts):
+            if find_quantities(sentence):
+                rows.append((doc, number, parts[i - 1][-300:] if i else "", sentence,
+                             parts[i + 1][:300] if i + 1 < len(parts) else ""))
+    return rows
 
 
 def suggest_from_pdf(source, doc=None, model="qwen3:8b", prompt="judge", first_id=1, progress=None):
@@ -32,7 +46,7 @@ def suggest_from_pdf(source, doc=None, model="qwen3:8b", prompt="judge", first_i
         raise ExtractionError(f"Cannot open {doc}: {error}") from error
     if not any(p.strip() for p in pages):
         raise ExtractionError(f"{doc} has no selectable text. Scanned PDFs are not supported.")
-    rows = find_candidates(doc, pages)
+    rows = _rows(doc, pages)
     if not rows:
         return [], []
     if not model_ready():

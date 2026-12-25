@@ -252,6 +252,15 @@ with budget_tab:
     if not limits or len(accepted) < 2:
         st.info("Accept at least two items first. One of them must be a limit, such as \u201cat most 20 ms\u201d.")
     else:
+        for parts, limit in ops.budget_ideas(project):
+            with st.container(border=True):
+                st.markdown("**Possible budget.** These look like parts of one limit. Is that right?")
+                st.code(formula(Budget(id="idea", name="idea", terms=parts, limit=limit)), language=None, wrap_lines=True)
+                if st.button("Use this formula", key=f"idea-{version}-{limit}"):
+                    number = ops.next_number(project.budgets)
+                    project.budgets = [*project.budgets, Budget(id=f"BUD-{number:03d}", name=items[limit].name,
+                                                                terms=parts, limit=limit)]
+                    done("Budget created. Check the formula, then confirm it.")
         with st.expander("New budget", expanded=not project.budgets), st.form(f"budget-{version}-{len(project.budgets)}"):
             name = st.text_input("Name", placeholder="end-to-end response")
             terms = st.multiselect("Parts to add up", [i.id for i in accepted], format_func=label)

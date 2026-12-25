@@ -4,6 +4,7 @@ import re
 from pydantic import ValidationError
 
 from .engine import evaluate
+from .engine.units import get_unit
 from .extract.normalize import standard_unit
 from .schema import Project, Requirement, WhatIf, number_text
 
@@ -52,6 +53,28 @@ def add_new_items(project, items):
             fresh.append(item.model_copy(update={"id": f"REQ-{number + len(fresh):03d}"}))
     project.items = [*project.items, *fresh]
     return len(fresh)
+
+
+_WHOLE = re.compile(r"\b(?:system|total|overall|end[- ]to[- ]end|whole|combined|entire|complete)\b", re.I)
+
+
+def budget_ideas(project):
+    """Budgets that look likely: (parts, limit) ids. Plain rules, and a person still decides.
+
+    A limit on the whole system, plus two or more part limits of the same kind on the same page.
+    """
+    items = [i for i in project.items if i.status == "accepted"]
+    used, ideas = {b.limit for b in project.budgets}, []
+    for limit in items:
+        unit = get_unit(limit.unit)
+        if limit.op not in ("<", "<=") or limit.id in used or not unit.can_sum or not _WHOLE.search(limit.name):
+            continue
+        parts = [i.id for i in items if i.op in ("<", "<=", "==") and not _WHOLE.search(i.name)
+                 and (i.source, i.doc, i.page) == (limit.source, limit.doc, limit.page)
+                 and get_unit(i.unit).family == unit.family]
+        if len(parts) > 1:
+            ideas.append((parts, limit.id))
+    return ideas
 
 
 def set_what_if(project, req_id, value, unit):

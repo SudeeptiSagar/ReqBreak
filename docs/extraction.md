@@ -17,7 +17,9 @@ from reqbreak.extract.run import main
 main(default_model="qwen3:4b", default_out="runs/cpu")
 ```
 
-Useful options: `--pilot`, `--limit 200`, `--prompt v2`, `--stop 07:45`, `--subset reported`. Restart with the same command. Do not open results for positions 1-100 until they are labelled.
+The default `--prompt judge` lets code find the numbers and rules, and the model names them. `v1` to `v3` are the older prompts.
+
+Useful options: `--pilot`, `--limit 200`, `--prompt v1`, `--stop 07:45`, `--subset reported`. Restart with the same command. Do not open results for positions 1-100 until they are labelled.
 
 ## In the app
 

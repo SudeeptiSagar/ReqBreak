@@ -124,13 +124,15 @@ def _judge(sentence, before, after, model, num_ctx, timeout):
     if set(by_number) != set(range(1, len(found) + 1)):
         raise ModelError("the model did not answer for every number")
     return [{"quote": quote_around(sentence, q), "name": by_number[n]["name"], "op": q.op,
-             "value": q.value, "unit": q.unit, "keep": by_number[n]["keep"] and not q.is_name} for n, q in enumerate(found, 1)]
+             "value": q.value, "unit": q.unit, "keep": by_number[n]["keep"] and not q.is_name}
+            for n, q in enumerate(found, 1)]
 
 
 def suggest(sentence, before="", after="", model="qwen3:8b", prompt="judge", num_ctx=4096, timeout=180):
     """Raw suggestions for one sentence. Raises requests errors or ModelError.
 
-    prompt "judge": code finds the numbers and rules, and the model explains them. "v1" to "v3": the model does both.
+    prompt "judge": code finds the numbers and rules, and the model explains them.
+    "v1" to "v3": the model does both.
     """
     if prompt == "judge":
         return _judge(sentence, before, after, model, num_ctx, timeout)

@@ -11,6 +11,8 @@ from reqbreak.extract.quantities import find_quantities, quote_around
     ("a minimum data rate of 10 Hz", ">= 10 Hz"),
     ("every 2 seconds or less", "<= 2 seconds"),
     ("cannot be greater than 5 V", "<= 5 V"),
+    ("can't be less than 5 V", ">= 5 V"), ("can't be more than 5 V", "<= 5 V"),
+    ("cannot be less than 5 V", ">= 5 V"), ("another device uses more than 5 V", "> 5 V"),
     ("greater than 5 V", "> 5 V"),
     ("over the 5 kg range", "== 5 kg"),
     ("takes about 9 hours", "== 9 hours"),
@@ -19,7 +21,7 @@ from reqbreak.extract.quantities import find_quantities, quote_around
     (">8,000ft AGL, range (3-5km)", "> 8,000 ft, >= 3 km, <= 5 km"),
     ("not for more than 2 hours in a day, and no more than 4 hours in a month", "<= 2 hours, <= 4 hours"),
     ("the maximum is 5 V. The current is 3 A", "<= 5 V, == 3 A"),
-    ("8 in total", ""), ("option 1 in 5.2", ""), ("Table 5A-3 in Appendix 5A shows", ""),
+    ("in steps of 10^-1 meters", ""), ("8 in total", ""), ("option 1 in 5.2", ""), ("Table 5A-3 in Appendix 5A shows", ""),
     ("17.2 A selection shall be provided", ""), ("costs $5 M", ""), ("version 5.0 and 6.0", ""),
 ])
 def test_numbers_and_rules(sentence, expected):
