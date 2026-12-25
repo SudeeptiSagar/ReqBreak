@@ -3,7 +3,6 @@ import json
 import pytest
 
 from reqbreak.engine import evaluate
-from reqbreak.graph import dependency_graph
 from reqbreak.project import (add_new_items, manual_item, next_number, open_text, replace_item, revise, save_text,
                               set_what_if)
 from reqbreak.sample import load_sample
@@ -51,20 +50,3 @@ def test_adding_the_same_pdf_twice_adds_nothing():
     project.items = project.items[:3]
     assert add_new_items(project, load_sample().items) == 5
     assert next_number(project.items) == 9
-
-
-def test_graph_links_and_turns_red():
-    project = load_sample()
-    before = dependency_graph(project)
-    assert '"REQ-001" -> "BUD-001"' in before and '"BUD-001" -> "REQ-004"' in before and "#c62828" not in before
-    set_what_if(project, "REQ-001", "7", "ms")
-    after = dependency_graph(project)
-    red = [line for line in after.splitlines() if "#c62828" in line]
-    assert len(red) == 3 and any("over by 1 ms" in line for line in red)  # budget, its limit, and the edge
-
-
-def test_graph_text_cannot_break_out():
-    project = load_sample()
-    project.budgets[0].name = 'a"]; evil [label="x\\'
-    line = next(x for x in dependency_graph(project).splitlines() if "evil" in x)
-    assert 'a\\"]; evil [label=\\"x\\\\' in line

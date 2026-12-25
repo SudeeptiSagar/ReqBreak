@@ -55,6 +55,19 @@ Five random pages were read in full. They hold 12 requirements with a number.
 
 The first version asked the model for all of it. It missed many numbers, and misread some, such as 8,000 ft as 8 ft. This is also why the small and large models now score almost the same.
 
+## Long documents
+
+Measured in the browser on the same laptop, from choosing the file to seeing the results.
+
+| Document | Pages | Requirements | Shown after | Table opens | Accept every value |
+|---|---|---|---|---|---|
+| `1999 - tcs.pdf` (PURE) | 148 | 1,167 | 0.8 s | 32 ms | 164 in 0.12 s |
+| 62 PURE documents merged into one | 2,833 | 10,220 | 5.0 s | 26 ms | 1,259 in 0.41 s |
+
+- The model's better names arrive in the background, at a little over a second per sentence that has a value. Reviewing can start before that.
+- Our drone sample has 551 requirements with 84 planted wording problems and one planted conflict. ReqBreak finds all of them and flags nothing else. We wrote both the sample and the rules, so this shows the code works. It does not show how good the flags are on real documents.
+- Comparing the drone sample with its second issue finds the 2 changed values, 11 reworded, 14 added and 3 removed requirements, and the 2 budgets that break.
+
 ## Doing the maths: ReqBreak against the model alone
 
 50 generated budgets, 3 to 6 parts each, mixed us / ms / s. Half break their limit, often by a small amount.

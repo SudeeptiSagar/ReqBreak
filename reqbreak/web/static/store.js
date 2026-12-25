@@ -1,0 +1,161 @@
+// The project, everything worked out from it, and saving. The project never leaves this browser
+// except to be calculated by the ReqBreak server that served this page.
+import { note, later } from "./ui.js";
+
+export const state = { project: null, result: null, rows: [], byId: new Map(), status: { models: [] }, job: null, comparison: null, known: new Set(), pending: false };
+const listeners = new Set();
+export const onChange = fn => listeners.add(fn);
+const tell = why => listeners.forEach(fn => fn(why));
+
+// ---------- talking to the server ----------
+export async function api(path, body, method) {
+  const options = { method: method || (body ? "POST" : "GET") };
+  if (body instanceof FormData) options.body = body;
+  else if (body) { options.body = JSON.stringify(body); options.headers = { "content-type": "application/json" }; }
+  let reply;
+  try { reply = await fetch(path, options); }
+  catch { throw new Error("The ReqBreak server is not answering. Is it still running?"); }
+  if (!reply.ok) {
+    const problem = await reply.json().catch(() => ({}));
+    throw new Error(problem.error || `Something went wrong (${reply.status}).`);
+  }
+  return reply.headers.get("content-type").includes("json") ? reply.json() : reply.text();
+}
+export const asForm = (file, fields = {}) => {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  form.append("file", file);
+  return form;
+};
+
+// ---------- saving in the browser ----------
+const db = new Promise((resolve, reject) => {
+  const open = indexedDB.open("reqbreak", 1);
+  open.onupgradeneeded = () => open.result.createObjectStore("projects");
+  open.onsuccess = () => resolve(open.result);
+  open.onerror = () => reject(open.error);
+});
+db.catch(() => {});
+async function keep(mode, use) {
+  const store = (await db).transaction("projects", mode).objectStore("projects");
+  return new Promise((resolve, reject) => { const r = use(store); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+}
+let warned = false;
+const save = later(async () => {
+  try { await keep("readwrite", s => state.project ? s.put(state.project, "current") : s.delete("current")); }
+  catch { if (!warned) note("This browser cannot keep your project. Use File, then Save project file.", { bad: true }); warned = true; }
+}, 250);
+export const load = () => keep("readonly", s => s.get("current")).catch(() => null);
+
+// ---------- changing the project ----------
+const history = [];
+export function change(edit, message) {
+  const before = state.project;
+  const next = { ...before };
+  edit(next);
+  state.project = next;
+  history.push(before);
+  if (history.length > 60) history.shift();
+  if (message) note(message, { undo: () => undo() });
+  return refresh();
+}
+export function undo() {
+  if (!history.length) return;
+  state.project = history.pop();
+  return refresh();
+}
+// Background changes, such as better names from the model. Undo must not lose them.
+export function background(edit) {
+  const apply = p => { const next = { ...p }; edit(next); return next; };
+  history.forEach((p, n) => { if (p) history[n] = apply(p); });
+  state.project = apply(state.project);
+  return refresh();
+}
+export function setProject(project) {
+  history.length = 0;
+  state.project = project;
+  state.comparison = null;
+  return refresh();
+}
+export const patchItems = (p, ids, patch) => {
+  const wanted = new Set(ids);
+  p.items = p.items.map(i => wanted.has(i.id) ? { ...i, ...(typeof patch === "function" ? patch(i) : patch) } : i);
+};
+
+export const nextNumber = rows => rows.reduce((n, r) => Math.max(n, +(/(\d+)$/.exec(r.id) || [0, 0])[1]), 0) + 1;
+
+let turn = 0;
+export async function refresh() {
+  save();
+  const project = state.project, mine = ++turn;
+  state.pending = true; // until the results below match the project
+  if (!project) { Object.assign(state, { pending: false, result: null, rows: [], byId: new Map() }); return tell("project"); }
+  try {
+    const result = await api("/api/analyse", project);
+    if (mine !== turn) return; // a newer change is already on its way
+    state.result = result;
+    state.pending = false;
+    buildRows();
+    tell("project");
+  } catch (error) { if (mine === turn) { state.pending = false; note(error.message, { bad: true }); } }
+}
+
+// Only the numbers used in budgets are sent, so typing stays instant in a huge project.
+export async function evaluateOnly(whatIf) {
+  const p = state.project, used = new Set(p.budgets.flatMap(b => [...b.terms, b.limit]));
+  const reply = await api("/api/evaluate", { items: p.items.filter(i => used.has(i.id)), budgets: p.budgets, what_if: whatIf });
+  return reply.budgets;
+}
+
+// One row per requirement sentence, plus one per number that has no sentence (typed or from CSV).
+function buildRows() {
+  const { project: p, result: r } = state;
+  const items = new Map(), groups = new Map(p.groups.map(g => [g.id, g.name]));
+  for (const i of p.items) { const k = i.statement || i.id; items.has(k) ? items.get(k).push(i) : items.set(k, [i]); }
+  const broken = new Set();
+  for (const b of r.budgets) if (b.status === "break") { const x = p.budgets.find(y => y.id === b.id); [...x.terms, x.limit].forEach(i => broken.add(i)); }
+  const clash = new Map();
+  for (const c of r.conflicts) c.items.forEach((i, n) => clash.set(i, [...(clash.get(i) || []), { why: c.why, other: c.items[1 - n] }]));
+  const make = (id, s, mine) => {
+    const live = mine.filter(i => i.status !== "rejected"), first = mine[0];
+    return { id, statement: s, items: mine, live, flags: s && r.flags[s.id] || [], ref: s ? s.ref || s.id : id,
+      text: s ? s.text : first.quote || first.name, group: s ? s.group : null,
+      groupName: s ? groups.get(s.group) || "No group" : first.source === "csv" ? "From CSV" : first.source === "pdf" ? "No group" : "Added by hand",
+      doc: s ? s.doc : first.doc, page: s ? s.page : first.page,
+      review: mine.some(i => i.status === "suggested"), broken: live.some(i => broken.has(i.id)),
+      clash: live.flatMap(i => clash.get(i.id) || []), value: live.map(i => `${i.op === "==" ? "" : ({ "<=": "\u2264 ", ">=": "\u2265 " })[i.op] || i.op + " "}${i.value} ${i.unit}`).join(", ") };
+  };
+  const known = state.known = new Set(p.statements.map(s => s.id));
+  state.rows = [...p.statements.map(s => make(s.id, s, items.get(s.id) || [])),
+    ...p.items.filter(i => !known.has(i.statement)).map(i => make(i.id, null, [i]))];
+  for (const row of state.rows) row.find = `${row.ref} ${row.text} ${row.items.map(i => i.name).join(" ")} ${row.value}`.toLowerCase();
+  state.byId = new Map(p.items.map(i => [i.id, i]));
+}
+export const viewOf = id => state.result.budgets.find(b => b.id === id);
+export const rowOfItem = id => { const i = state.byId.get(id); return i && (state.known.has(i.statement) ? i.statement : i.id); };
+// Broken first, then the least room left.
+export const byRoom = views => [...views].sort((a, b) => rank(a) - rank(b));
+const rank = b => b.status === "break" ? -1e9 - Math.abs(b.margin_number / (b.limit_number || 1)) : b.status === "ok" ? Math.abs(b.margin_number / (b.limit_number || 1)) : 1e9;
+
+// ---------- reading documents ----------
+export async function readDocument(source, { onUpdate, wait }) {
+  const p = state.project || { items: [], budgets: [], statements: [], groups: [] };
+  const fields = wait ? {} : { statement: nextNumber(p.statements), item: nextNumber(p.items), group: "G" + (1 + new Set(p.statements.map(s => s.doc)).size) };
+  fields.model = wait ? "" : state.status.models[0] || "";
+  let job = await api("/api/jobs", asForm(source, fields));
+  const run = { id: job.id, name: source.name, stage: job.stage, done: 0, total: 0, stopped: false };
+  let after = 0, found = null;
+  while (!run.stopped) {
+    job = await api(`/api/jobs/${job.id}?after=${after}&found=${found ? 0 : 1}`);
+    after = job.next;
+    Object.assign(run, { ready: !!found || job.ready, stage: job.stage, done: job.done, total: job.total });
+    if (job.error) throw new Error(job.error);
+    const fresh = !found && job.found;
+    if (fresh) found = job.found;
+    onUpdate(run, fresh ? job.found : null, job.updates);
+    if (job.stage === "done") { if (job.note) note(job.note, { bad: true }); return found; }
+    await new Promise(r => setTimeout(r, job.stage === "naming" ? 900 : 200));
+  }
+  return found;
+}
+export const stopJob = run => { run.stopped = true; return api(`/api/jobs/${run.id}`, null, "DELETE").catch(() => {}); };

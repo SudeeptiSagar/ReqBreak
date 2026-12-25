@@ -2,7 +2,7 @@
 
 **Change one requirement and see what breaks, by how much, with the calculation and source page.**
 
-![Changing sensor latency from 5 ms to 7 ms breaks the 20 ms limit by 1 ms](docs/demo.gif)
+![Changing the flight computer from 6 ms to 14 ms puts the response time over its limit by 6 ms](docs/demo.gif)
 
 Engineering specs are full of numbers that depend on each other. If a sensor gets slower, is the whole system still within its limit? ReqBreak reads the numbers from your PDF, lets you confirm them, and does the maths.
 
@@ -11,7 +11,9 @@ Engineering specs are full of numbers that depend on each other. If a sensor get
 
 - **Nothing counts until you accept it.** Code finds the numbers, a local model names them, and every value shows its page and quote.
 - **Plain code does the maths.** Exact numbers, mixed units, no rounding.
-- **It runs on your computer.** Your documents are never uploaded.
+- **It handles long documents.** 1,167 requirements open in about a second, and no chart draws more than a screenful.
+- **It flags wording nobody can test,** such as "faster", "easy" or "TBD", and asks the question you need to answer.
+- **It runs on your computer.** When you run it yourself, your documents never leave it.
 
 ## Install
 
@@ -27,38 +29,39 @@ Then, on Windows:
 
 ```
 .venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python -m streamlit run app.py
+.venv\Scripts\python app.py
 ```
 
 On macOS or Linux:
 
 ```
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m streamlit run app.py
+.venv/bin/python app.py
 ```
 
-Your browser opens the app. Click **Load sample** to try it straight away. The sample needs no PDF and no model.
+Your browser opens the app. Click **Open the drone example** to try it straight away: 551 requirements, 36 budgets, one of them broken.
 
-### To read your own PDFs
+### Better names with a local model (optional)
 
-Install [Ollama](https://ollama.com/download), then download a model once:
+ReqBreak reads PDFs without any model, but the names it gives to values are rougher. For better names, install [Ollama](https://ollama.com/download), then download a model once:
 
 | Your computer | Command | Download |
 |---|---|---|
 | GPU with 8 GB or more | `ollama pull qwen3:8b` | 5.2 GB |
 | No GPU | `ollama pull qwen3:4b` (about 5 seconds per sentence) | 2.5 GB |
 
-After that, ReqBreak works with the internet off.
+For documents without numbered chapters, `ollama pull all-minilm` (46 MB) also gives better groups. After that, ReqBreak works with the internet off.
 
 ## How to use it
 
-1. **Add:** upload a PDF with selectable text, type items by hand, or import a CSV.
-2. **Review:** check each suggestion against its quote. Accept, edit or reject it.
-3. **Budgets:** use a suggested formula, or choose the parts and the limit yourself. Then confirm it.
-4. **What-if:** try a new number. See the total, the margin and the graph. Broken budgets turn red.
-5. **Report:** download everything as Markdown, with sources.
+1. **Add a PDF** with selectable text. You can also type values by hand or import a CSV.
+2. **Requirements:** check each value against its sentence, then accept, edit or reject it. Unclear wording is marked. Keys: `j` and `k` move, `a` accepts, `r` rejects, `x` selects, `/` searches.
+3. **Budgets:** use a suggested formula, or choose the parts and the limit yourself. Type another number to see at once what breaks, and how far each part can go.
+4. **Map:** see which parts feed which budgets.
+5. **Compare:** add a newer version of the PDF to see what changed and which budgets it would break.
+6. **File:** save the project, or download a report with every calculation and source.
 
-Use **Save project** to keep your work. It is not saved automatically.
+Your work is kept in your browser between visits. Use **Save project file** to back it up or share it.
 
 ## Results
 
@@ -69,31 +72,40 @@ Measured on 25 December 2026 on a laptop with an RTX 5060 (8 GB). Details are in
 | Budget engine against known answers | 10,000 of 10,000 |
 | 50 budget calculations: ReqBreak | 50 of 50 right |
 | The same 50, asking `qwen3:8b` to do the maths | 42 of 50 right |
+| Our 551-requirement drone PDF: requirements read, and planted wording problems found | 551 of 551, and 84 of 84 with no false alarms |
+| A [real 1999 specification](https://zenodo.org/records/7118517), 1,167 requirements | shown in 0.8 seconds |
+| 62 real documents merged into one, 2,833 pages and 10,220 requirements | shown in 5 seconds |
 | Our own 3-page sample PDF | 8 of 8 requirements read correctly |
 | 50 sentences from [real documents](https://zenodo.org/records/7118517) | 93% of values found, 84% of suggestions right |
 | The same 50 with the smaller `qwen3:4b` | 93% found, 85% right |
 
 **About the accuracy test:** the correct answers were labelled by an AI (Claude), not a person, and nobody has checked them. The same AI wrote the extraction code. Treat 93% and 84% as a first estimate.
 
-The sample PDF is one we wrote, so it is an easy case.
+We wrote both sample PDFs, so they are easy cases. We have not measured how good the wording flags are on real documents.
 
 ## Known limits
 
 - PDFs need selectable text. Scans do not work.
 - Only numbers followed by a known unit are found. Numbers written as words, and counts such as "1000 users", are missed.
+- Wording flags come from a list of words and patterns. They miss some problems, and some flagged words are fine in context. You can dismiss them.
 - The checks prove that a number is in the PDF, not that its name or rule (at least, at most) is right. Always review.
 - Budgets are sums or single limits. Temperatures in °C and °F work only as single limits.
 - Months and years use average lengths when converted.
 - It helps an engineer check a spec. It does not replace a safety review.
 
+## Put it on a server
+
+The `Dockerfile` runs ReqBreak without a model. Uploaded PDFs are read in memory, kept for at most an hour, and never written to disk. There are no accounts: each person's project stays in their own browser.
+
 ## For developers
 
 ```
+python -m pip install -r requirements-dev.txt
 python -m pytest
 python scripts/overnight_cpu.py --engine-only
 ```
 
-The first runs all tests, and the second checks 10,000 budgets. The code is in `reqbreak/`: `extract/` reads PDFs, `engine/` does the maths, and `schema.py` is the data format. See [PRD.md](PRD.md) for the design and [docs/extraction.md](docs/extraction.md) for the extraction runs.
+The last two run all tests and check 10,000 budgets. The code is in `reqbreak/`: `extract/` reads PDFs, `engine/` does the maths, `web/` is the server and the screens, and `schema.py` is the data format. See [PRD.md](PRD.md) for the design and [docs/extraction.md](docs/extraction.md) for the extraction runs.
 
 ## Licence
 

@@ -54,6 +54,14 @@ def get_unit(text):
     return Unit(family, Fraction(scale))
 
 
+def family(text):
+    """Kind of unit, for finding things that can be compared. Units the engine cannot use only match themselves."""
+    try:
+        return get_unit(text).family
+    except ValueError:
+        return f"unknown {text}"
+
+
 def number(text):
     return Fraction(Decimal(text))
 

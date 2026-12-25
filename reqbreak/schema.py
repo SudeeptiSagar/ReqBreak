@@ -18,6 +18,8 @@ def number_text(value) -> str:
         raise ValueError(f"not a number: {value!r}") from None
     if not number.is_finite():
         raise ValueError(f"not a finite number: {value!r}")
+    if len(text) > 100 or abs(number.adjusted()) > 100:  # exact maths on 1e99999999 would never end
+        raise ValueError("that number is too large or too long")
     return text
 
 
@@ -39,6 +41,7 @@ class Requirement(Strict):
     original_value: str
     original_unit: str
     status: Literal["suggested", "accepted", "rejected"] = "suggested"
+    statement: Optional[str] = None  # the requirement sentence this number was found in
 
     @field_validator("value", mode="before")
     @classmethod
@@ -58,6 +61,22 @@ class Requirement(Strict):
         if self.source == "pdf" and not (self.doc and self.page and self.quote):
             raise ValueError("pdf items need doc, page and quote")
         return self
+
+
+class Statement(Strict):
+    """One requirement sentence from a document, with or without a number."""
+    id: str
+    doc: str
+    page: int = Field(ge=1)
+    text: str
+    ref: Optional[str] = None  # the document's own number, such as SRS-159 or 3.2.4
+    group: Optional[str] = None
+    ignored: list[str] = Field(default_factory=list)  # wording flags a person dismissed
+
+
+class Group(Strict):
+    id: str
+    name: str
 
 
 class Budget(Strict):
@@ -84,10 +103,13 @@ class Project(Strict):
     items: list[Requirement] = Field(default_factory=list)
     budgets: list[Budget] = Field(default_factory=list)
     what_if: list[WhatIf] = Field(default_factory=list)
+    statements: list[Statement] = Field(default_factory=list)
+    groups: list[Group] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _unique_ids(self):
-        for label, rows in (("item", self.items), ("budget", self.budgets)):
+        for label, rows in (("item", self.items), ("budget", self.budgets),
+                            ("statement", self.statements), ("group", self.groups)):
             ids = [r.id for r in rows]
             if len(ids) != len(set(ids)):
                 raise ValueError(f"duplicate {label} id")

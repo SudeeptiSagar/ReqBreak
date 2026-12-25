@@ -283,9 +283,11 @@ Never cut: the engine tests, the review step, manual entry, the dependency graph
 
 ## 11. Tech
 
-Python 3.11 or newer, Streamlit, pypdfium2, Pint, Pydantic, pytest, Ollama. A project is saved as one JSON file. No database, no Docker, no LangChain.
+**Changed on 25 December 2026:** the Streamlit screens were replaced by a small Starlette server and plain HTML, CSS and JavaScript (`reqbreak/web/`), so long documents stay fast and readable. Mentions of Streamlit and `reqbreak/graph.py` elsewhere in this plan describe the first version.
 
-- **Graph:** Streamlit's built-in Graphviz chart, drawn from the confirmed budgets.
+Python 3.11 or newer, Starlette, pypdfium2, Pint, Pydantic, pytest, Ollama. A project is saved as one JSON file. No database, no LangChain. Docker is only for hosting.
+
+- **Map:** drawn as SVG from the confirmed budgets, at most 12 boxes in a column.
 - **Licence:** MIT.
 - **`.gitignore`:** `runs/`, `data/` (where the PURE PDFs go), virtual environments and saved projects. `samples/` is committed.
 

@@ -5,6 +5,7 @@ from typing import Optional
 
 from .engine import evaluate
 from .engine.units import show
+from .quality import check_wording
 from .schema import Project
 
 STATUS = {"ok": "OK", "break": "BREAKS", "incomplete": "Incomplete", "error": "Error"}
@@ -82,4 +83,29 @@ def markdown_report(project: Project, results, what_if_results=None, title="ReqB
     if rest:
         parts += ["## Accepted but not in a budget", _table(["Item", "Name", "Rule", "Source"], [
             [i.id, i.name, f"{i.op} {i.value} {i.unit}", _source(i)] for i in rest])]
+    parts += _wording(project)
     return "\n\n".join(parts) + "\n"
+
+
+def _wording(project):
+    """Conflicts and unclear wording, for projects read from a document."""
+    from .analysis import find_conflicts  # analysis also uses this file
+    parts = []
+    items = {i.id: i for i in project.items}
+    conflicts = find_conflicts(project)
+    if conflicts:
+        rows = []
+        for conflict in conflicts:
+            pair = [items[i] for i in conflict["items"]]
+            rows.append([" and ".join(f"{i.name} {i.op} {i.value} {i.unit}" for i in pair), conflict["why"],
+                         " and ".join(_source(i) for i in pair)])
+        parts += ["## Possible conflicts", _table(["Values", "Why", "Source"], rows)]
+    rows = []
+    for s in project.statements:
+        for flag in check_wording(s.text):
+            if f"{flag.kind}:{flag.words.lower()}" not in s.ignored:
+                rows.append([s.ref or s.id, f"{s.doc}, page {s.page}", flag.words, flag.ask, s.text])
+    if rows:
+        parts += [f"## Unclear wording ({len(rows)})",
+                  _table(["Requirement", "Source", "Words", "Question to answer", "Text"], rows)]
+    return parts

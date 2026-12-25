@@ -1,0 +1,9 @@
+data
+runs
+labels
+.git
+.venv
+tests
+scripts
+docs
+**/__pycache__
