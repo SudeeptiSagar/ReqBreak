@@ -1,12 +1,15 @@
 [server]
+# Only this computer can open the app.
 address = "localhost"
+showEmailPrompt = false
+maxUploadSize = 50
+
+[client]
+# Hide the Deploy button: ReqBreak is meant to run on your own computer.
+toolbarMode = "minimal"
 
 [browser]
 gatherUsageStats = false
 
 [theme]
-# Streamlit's default accent is red. Here red only ever means "broken".
-primaryColor = "#2563eb"
-
-[client]
-toolbarMode = "minimal"
+primaryColor = "#1f5fbf"

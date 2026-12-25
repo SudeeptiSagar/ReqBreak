@@ -1,404 +1,362 @@
 """ReqBreak: change one requirement and see what breaks.
 
     streamlit run app.py
-
-This file is only the screen. The maths is in reqbreak/engine, and edits are in reqbreak/edit.py.
 """
+from pathlib import Path
+
 import requests
 import streamlit as st
 
-from reqbreak import edit
+from reqbreak import project as ops
 from reqbreak.csv_import import import_budgets
 from reqbreak.engine import edit_budget, evaluate
 from reqbreak.extract.model import OLLAMA_URL
 from reqbreak.extract.pdf import ExtractionError, suggest_from_pdf
-from reqbreak.graph import to_dot
+from reqbreak.graph import dependency_graph
 from reqbreak.report import project_report, result_row
 from reqbreak.sample import load_sample
 from reqbreak.schema import Budget, Project
 
-OPS = {"<=": "at most (<=)", "<": "less than (<)", ">=": "at least (>=)", ">": "more than (>)", "==": "is exactly (=)"}
-MODELS = {"qwen3:8b": "qwen3:8b (8 GB GPU)", "qwen3:4b": "qwen3:4b (no GPU, slow)"}
-PER_PAGE = 10
+OPS = ["<=", "<", ">=", ">", "=="]
+RULES = {"<=": "at most (<=)", "<": "less than (<)", ">=": "at least (>=)", ">": "more than (>)", "==": "is (==)"}
+MODELS = ["qwen3:8b", "qwen3:4b"]
+PAGE_SIZE = 10
 
-st.set_page_config(page_title="ReqBreak", page_icon=":material/account_tree:", layout="wide")
-state = st.session_state
-if "project" not in state:
-    state.project, state.saved, state.round, state.notes, state.log = Project(), Project().model_dump_json(), 0, [], []
-if not isinstance(state.project, Project):  # the code was edited while the app was open
-    state.project = Project.model_validate_json(state.project.model_dump_json())
-project = state.project
+st.set_page_config(page_title="ReqBreak", page_icon=str(Path(__file__).parent / "docs/icon.png"), layout="wide")
 
 
-# ---------- helpers ----------
-
-def plain(text):
-    """Show text from a PDF or a person as it is, not as Markdown."""
-    return "".join("\\" + c if c in "\\`*_{}[]()#+-.!|~$:<>" else c for c in " ".join(str(text).split()))
-
-
-def finish(message=None):
-    """Redraw the page and show the message as a pop-up."""
+def use_project(project, message=""):
+    """Swap in another project and forget half-typed form values."""
+    st.session_state.project = project
+    st.session_state.saved = ops.save_text(project)
+    st.session_state.version = st.session_state.get("version", 0) + 1
+    st.session_state.log = []
     if message:
-        state.notes.append(message)
+        st.session_state.note = message
+
+
+def done(message):
+    st.session_state.note = message
     st.rerun()
 
 
-def replace_project(new, message):
-    state.project, state.saved, state.log = new, new.model_dump_json(), []
-    state.round += 1  # new widget keys, so no old text stays in the boxes
-    state.pop("shown", None)
-    finish(message)
-
-
 def mark_saved():
-    state.saved = state.project.model_dump_json()
-
-
-def rule(item):
-    return f"{OPS[item.op].partition(' (')[0]} {item.value} {item.unit}"
-
-
-def source(item):
-    if item.source == "pdf":
-        return f"{item.doc}, page {item.page}"
-    return "Added by hand" if item.source == "manual" else "CSV import"
-
-
-def label(item):
-    return f"{item.id}: {item.name} ({rule(item)})"
-
-
-def show_result(result):
-    row = result_row(result)
-    text = {"ok": "OK", "break": "BREAKS", "incomplete": "Incomplete", "error": "Cannot calculate"}[row.status]
-    box = {"ok": st.success, "break": st.error, "incomplete": st.info, "error": st.warning}[row.status]
-    box(f"**{text}:** {plain(row.message)}")
-    if result.calculation:
-        st.code(result.calculation, language=None, wrap_lines=True)
+    st.session_state.saved = ops.save_text(st.session_state.project)
 
 
 @st.cache_data(ttl=15, show_spinner=False)
 def installed_models():
+    """Names of the downloaded models, or None if Ollama is not running."""
     try:
-        found = requests.get(f"{OLLAMA_URL}/api/tags", timeout=2).json()["models"]
-        return [m["name"] for m in found]
+        return [m["name"] for m in requests.get(f"{OLLAMA_URL}/api/tags", timeout=2).json()["models"]]
     except (requests.RequestException, ValueError, KeyError):
         return None
 
 
+if "project" not in st.session_state:
+    use_project(Project())
+elif not isinstance(st.session_state.project, Project):  # the code was edited while the app was open
+    st.session_state.project = ops.open_text(st.session_state.project.model_dump_json())
+project: Project = st.session_state.project
+version = st.session_state.version
+if note := st.session_state.pop("note", None):
+    st.toast(note)
 items = {i.id: i for i in project.items}
-changes = evaluate(project)
+accepted = [i for i in project.items if i.status == "accepted"]
+waiting = [i for i in project.items if i.status == "suggested"]
+
+
+def label(item_id):
+    item = items.get(item_id)
+    return f"{item.name}: {item.op} {item.value} {item.unit} ({item.id})" if item else f"{item_id} (missing)"
+
+
+def origin(item):
+    if item.source == "pdf":
+        return f"{item.doc}, page {item.page}"
+    return "Added by hand" if item.source == "manual" else "From CSV"
+
+
+def formula(budget):
+    names = [items[t].name if t in items else t for t in budget.terms]
+    limit = items.get(budget.limit)
+    return " + ".join(names) + (f" {limit.op} {limit.name}" if limit else f" ? {budget.limit}")
+
+
+def show_result(result):
+    row = result_row(result)
+    text = {"ok": st.success, "break": st.error, "incomplete": st.info, "error": st.warning}[row.status]
+    title = {"ok": "OK", "break": "BREAKS", "incomplete": "Not checked", "error": "Cannot calculate"}[row.status]
+    text(f"**{title}:** {row.message}")
+    if row.total:
+        a, b, c = st.columns(3)
+        a.metric("Total", row.total)
+        b.metric("Limit", row.limit)
+        c.metric("Margin", row.margin)
+        st.caption(f"Calculation: `{result.calculation}`")
+
 
 # ---------- sidebar ----------
-
 with st.sidebar:
     st.title("ReqBreak")
-    st.caption("Change one requirement and see what breaks. Your files stay on this laptop.")
-    current = project.model_dump_json()
-    unsaved = current != state.saved
-
-    st.download_button("Save project", project.model_dump_json(indent=2), "project.reqbreak.json",
-                       "application/json", icon=":material/save:", width="stretch", on_click=mark_saved,
-                       type="primary" if unsaved else "secondary", disabled=not project.items)
-    st.download_button("Download report", project_report(project), "reqbreak-report.md", "text/markdown",
-                       icon=":material/description:", width="stretch", disabled=not project.budgets)
+    st.write("Change one requirement and see what breaks.")
+    unsaved = ops.save_text(project) != st.session_state.saved
     if unsaved:
-        st.caption(":material/warning: You have unsaved changes. Refreshing the page loses them.")
-
-    st.divider()
-    st.subheader("Open")
-    sure = not unsaved or st.checkbox("Replace my unsaved work")
-    if st.button("Load sample", icon=":material/science:", width="stretch", disabled=not sure):
+        st.warning("You have unsaved changes. Refreshing the page loses them.")
+    replace = not unsaved or st.checkbox("Replace my unsaved work")
+    if st.button("Load sample", type="primary" if not project.items else "secondary", width="stretch",
+                 disabled=not replace):
         try:
-            replace_project(load_sample(), "Sample loaded. Go to **What-if** and change the sensor latency to 7 ms.")
+            use_project(load_sample(), "Sample loaded")
+            st.rerun()
         except (OSError, ValueError) as error:
-            st.error(f"Could not load the sample: {error}")
-    saved_file = st.file_uploader("Saved project", type="json", key=f"open-{state.round}")
-    if saved_file and st.button("Open this project", width="stretch", disabled=not sure):
-        try:
-            replace_project(edit.open_project(saved_file.getvalue()), "Project opened.")
-        except ValueError as error:
-            st.error(str(error))
+            st.error(ops.explain(error))
+    st.download_button("Save project", ops.save_text(project), "project.reqbreak.json", "application/json",
+                       disabled=not project.items, width="stretch", on_click=mark_saved,
+                       type="primary" if unsaved else "secondary")
+    with st.expander("Open a saved project"):
+        saved = st.file_uploader("Project file", type="json", key=f"open-{version}")
+        if st.button("Open", disabled=saved is None or not replace):
+            try:
+                use_project(ops.open_text(saved.getvalue()), "Project opened")
+                st.rerun()
+            except ValueError as error:
+                st.error(str(error))
+    if project.items:
+        with st.expander("Start again"):
+            st.write("This clears everything you have not saved.")
+            if st.button("Clear project"):
+                use_project(Project(), "Project cleared")
+                st.rerun()
+    st.divider()
+    st.caption("The model only suggests. You confirm. Plain code does the maths. "
+               "Files stay on this computer.")
 
-# Pop-ups, because a message above the tabs would move the page and lose clicks when it goes away.
-for message in state.notes:
-    st.toast(message, duration="long")
-state.notes = []
+add_tab, review_tab, budget_tab, what_if_tab, report_tab = st.tabs([
+    "1. Add", "2. Review", "3. Budgets", "4. What-if", "5. Report"])  # fixed names: a changed name resets the tab
 
-requirements_tab, budgets_tab, what_if_tab = st.tabs(["1. Requirements", "2. Budgets", "3. What-if"])
-
-# ---------- 1. requirements ----------
-
-
-def read_pdf(upload, model):
-    # Streamlit stops the current run on any click, and everything read so far would be lost.
-    wait = "Do not click anything until it finishes."
-    bar = st.progress(0.0, f"Reading the PDF. {wait}")
-    try:
-        found, state.log = suggest_from_pdf(
-            upload.getvalue(), upload.name, model=model,
-            progress=lambda done, total: bar.progress(done / total, f"Read {done} of {total} sentences. {wait}"))
-    except ExtractionError as error:
-        bar.empty()
-        st.error(str(error))
-        return
-    fresh = edit.new_only(project, found)
-    project.items = [*project.items, *fresh]
-    if fresh:
-        state.shown = "suggested"
-        finish(f"{len(fresh)} suggestions from {plain(upload.name)}. Check each one below.")
-    finish("No new requirements found in this PDF. You can add them by hand.")
-
-
-def item_card(item):
-    # The key changes with the saved item, so the boxes always start from what is saved.
-    key = f"{state.round}-{item.id}-{item.name}-{item.op}-{item.value}-{item.unit}-{item.status}"
-    with st.form(key, border=True):
-        st.caption(f"{item.id} · {plain(source(item))} · {item.status}")
-        if item.quote:
-            st.markdown(f"“{plain(item.quote)}”")
-        a, b, c, d = st.columns([4, 2.4, 1.6, 1.6])
-        name = a.text_input("Name", item.name, key=f"{key}-name")
-        op = b.selectbox("Rule", list(OPS), list(OPS).index(item.op), format_func=OPS.get, key=f"{key}-op")
-        value = c.text_input("Value", item.value, key=f"{key}-value")
-        unit = d.text_input("Unit", item.unit, key=f"{key}-unit")
-        if (item.value, item.unit) != (item.original_value, item.original_unit):
-            st.caption(f"First written as: {plain(item.original_value)} {plain(item.original_unit)}")
-        yes, no, _ = st.columns([1, 1, 3])
-        accept = yes.form_submit_button("Save" if item.status == "accepted" else "Accept", type="primary",
-                                        width="stretch")
-        reject = item.status != "rejected" and no.form_submit_button("Reject", width="stretch")
-    if accept or reject:
-        try:
-            new = item.model_copy(update={"status": "rejected"}) if reject else edit.changed_item(
-                item, name, op, value, unit, "accepted")
-        except ValueError as error:
-            st.error(str(error))
-            return
-        project.items = [new if i.id == item.id else i for i in project.items]
-        finish()
-
-
-with requirements_tab:
-    pdf_side, hand_side = st.columns(2)
-    with pdf_side.expander("Read a PDF", icon=":material/picture_as_pdf:", expanded=not project.items):
-        upload = st.file_uploader("Requirements PDF with selectable text", type="pdf", key=f"pdf-{state.round}")
+# ---------- add ----------
+with add_tab:
+    st.header("Add requirements")
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.subheader("From a PDF")
+        upload = st.file_uploader("PDF with selectable text", type="pdf", key=f"pdf-{version}")
         have = installed_models()
         ready = [m for m in MODELS if m in (have or [])]
-        model = st.selectbox("Model", list(MODELS), list(MODELS).index(ready[0]) if ready else 0,
-                             format_func=MODELS.get, key="model")
+        model = st.selectbox("Local model", MODELS, MODELS.index(ready[0]) if ready else 0,
+                             help="qwen3:4b is for laptops without a GPU.")
         if have is None:
             st.warning("Ollama is not running. Start it to read PDFs. Adding by hand still works.")
         elif model not in have:
-            st.warning(f"{model} is not installed. Run: `ollama pull {model}`")
-        if st.button("Find requirements", type="primary", disabled=not upload or model not in (have or [])):
-            read_pdf(upload, model)
-    with hand_side.expander("Add by hand", icon=":material/edit:", expanded=not project.items):
-        # A new key after each success empties the boxes. After an error the text stays.
-        key = f"add-{state.round}-{edit.next_number(project.items)}"
-        with st.form(key, border=False):
-            name = st.text_input("Name", placeholder="sensor latency", key=f"{key}-name")
-            a, b, c = st.columns([5, 2, 2])
-            op = a.selectbox("Rule", list(OPS), format_func=OPS.get, key=f"{key}-op")
-            value = b.text_input("Value", placeholder="5", key=f"{key}-value")
-            unit = c.text_input("Unit", placeholder="ms", key=f"{key}-unit")
-            add = st.form_submit_button("Add requirement", type="primary")
-        if add:
+            st.warning(f"{model} is not downloaded. Run: `ollama pull {model}`")
+        if st.button("Find requirements", type="primary", disabled=upload is None or model not in (have or [])):
+            # Streamlit stops the current run on any click, and everything read so far would be lost.
+            wait = "Do not click anything until it finishes."
+            bar = st.progress(0.0, f"Reading the PDF. {wait}")
             try:
-                project.items = [*project.items, edit.manual_item(project, name, op, value, unit)]
-            except ValueError as error:
+                found, log = suggest_from_pdf(
+                    upload.getvalue(), upload.name, model=model,
+                    progress=lambda n, total: bar.progress(n / total, f"Sentence {n} of {total}. {wait}"))
+            except ExtractionError as error:
+                bar.empty()
                 st.error(str(error))
             else:
-                finish(f"Added {plain(project.items[-1].name)}.")
-
-    if state.log:
-        with st.expander(f"{len(state.log)} suggestions or sentences were left out of the last PDF"):
-            st.dataframe([{"Page": r["page"], "Why": r["why"], "Sentence": r["sentence"]} for r in state.log],
-                         hide_index=True)
-
-    if project.items:
-        count = {s: sum(i.status == s for i in project.items) for s in ("suggested", "accepted", "rejected")}
-        names = {"suggested": "To review", "accepted": "Accepted", "rejected": "Rejected"}
-        if state.get("shown") is None:
-            state.shown = "suggested" if count["suggested"] else "accepted"
-        shown = st.segmented_control("Show", list(names), key="shown",
-                                     format_func=lambda s: f"{names[s]} ({count[s]})") or "suggested"
-        rows = [i for i in project.items if i.status == shown]
-        if not rows:
-            st.info({"suggested": "Nothing left to review.", "accepted": "Nothing accepted yet.",
-                     "rejected": "Nothing rejected."}[shown])
-        pages = max(1, -(-len(rows) // PER_PAGE))
-        page = 1
-        if pages > 1:
-            if state.get(f"page-{shown}", 1) > pages:
-                state[f"page-{shown}"] = pages
-            page = st.number_input(f"Page (of {pages})", 1, pages, key=f"page-{shown}", width=160)
-        for item in rows[(page - 1) * PER_PAGE:page * PER_PAGE]:
-            item_card(item)
-
-# ---------- 2. budgets ----------
-
-
-def put_budget(new):
-    project.budgets = [new if b.id == new.id else b for b in project.budgets]
-
-
-def budget_card(budget, result):
-    accepted = [i.id for i in project.items if i.status == "accepted"]
-    limits = [i for i in accepted if items[i].kind == "limit"]
-    with st.container(border=True):
-        st.markdown(f"**{plain(budget.name)}**")
-        terms = " + ".join(items[t].name if t in items else t for t in budget.terms)
-        limit = items.get(budget.limit)
-        st.write(f"{plain(terms)} must be **{plain(rule(limit)) if limit else '?'}** "
-                 f"({plain(limit.name if limit else budget.limit)})")
-        if budget.confirmed:
-            show_result(result)
-        else:
-            st.info("Check the sum above, then confirm it. Nothing is calculated until you do.")
-        first, second, _ = st.columns([1, 1, 3])
-        if not budget.confirmed and first.button("Confirm", key=f"confirm-{state.round}-{budget.id}",
-                                                 type="primary", width="stretch"):
-            put_budget(budget.model_copy(update={"confirmed": True}))
-            finish()
-        if (first if budget.confirmed else second).button("Delete", key=f"delete-{state.round}-{budget.id}", width="stretch"):
-            project.budgets = [b for b in project.budgets if b.id != budget.id]
-            finish(f"Deleted {plain(budget.name)}.")
-        with st.expander("Change the parts or limit"):
-            # Keep parts that are no longer accepted in the list, so they are not dropped silently.
-            key = f"{state.round}-{budget.id}-{budget.terms}-{budget.limit}"
-            part_options = list(dict.fromkeys([*accepted, *budget.terms]))
-            limit_options = list(dict.fromkeys([*limits, budget.limit]))
-
-            def named(i):
-                if i not in items:
-                    return f"{i} (missing)"
-                return label(items[i]) + ("" if items[i].status == "accepted" else f" [{items[i].status}]")
-
-            new_terms = st.multiselect("Parts to add up", part_options, budget.terms, format_func=named,
-                                       key=f"terms-{key}")
-            new_limit = st.selectbox("Limit", limit_options, limit_options.index(budget.limit), format_func=named,
-                                     key=f"limit-{key}")
-            if st.button("Save changes", key=f"save-{key}"):
-                if not new_terms or new_limit in new_terms:
-                    st.error("Pick at least one part, and do not use the limit as a part.")
+                added = ops.add_new_items(project, found)
+                st.session_state.log = log
+                done(f"{added} suggestions added. Check them under Review." if added
+                     else "No new requirements found in this PDF.")
+        if st.session_state.log:
+            with st.expander(f"Suggestions the checks threw away ({len(st.session_state.log)})"):
+                st.dataframe([{"Page": x["page"], "Why": x["why"], "Sentence": x["sentence"]}
+                              for x in st.session_state.log], hide_index=True)
+    with right:
+        st.subheader("By hand")
+        with st.form(f"manual-{version}", clear_on_submit=False):
+            name = st.text_input("Name", placeholder="sensor latency")
+            op = st.selectbox("Rule", OPS, format_func=RULES.get)
+            a, b = st.columns(2)
+            value = a.text_input("Number", placeholder="5")
+            unit = b.text_input("Unit", placeholder="ms")
+            if st.form_submit_button("Add item"):
+                try:
+                    item = ops.manual_item(project, name, op, value, unit)
+                except ValueError as error:
+                    st.error(ops.explain(error))
                 else:
-                    put_budget(edit_budget(budget, terms=new_terms, limit=new_limit))
-                    finish()
+                    project.items = [*project.items, item]
+                    done(f"Added {item.name}")
+        with st.expander("Import budgets from CSV"):
+            st.caption("Columns: budget, role (term or limit), name, op, value, unit")
+            sheet = st.file_uploader("CSV file", type="csv", key=f"csv-{version}")
+            if st.button("Import", disabled=sheet is None):
+                try:
+                    new_items, new_budgets = import_budgets(
+                        sheet.getvalue(), ops.next_number(project.items), ops.next_number(project.budgets))
+                except ValueError as error:
+                    st.error(ops.explain(error))
+                else:
+                    project.items = [*project.items, *new_items]
+                    project.budgets = [*project.budgets, *new_budgets]
+                    done(f"{len(new_items)} items imported. Accept them, then confirm the budgets.")
 
-
-with budgets_tab:
-    st.caption("A budget adds up some parts and compares the total with a limit. Use one part to check a single limit.")
-    accepted = [i.id for i in project.items if i.status == "accepted"]
-    limits = [i for i in accepted if items[i].kind == "limit"]
-    with st.expander("New budget", icon=":material/add:", expanded=not project.budgets):
-        if len(accepted) < 2 or not limits:
-            st.info("Accept at least two requirements first, one of them a limit.")
+# ---------- review ----------
+with review_tab:
+    st.header("Review")
+    st.write("Check each suggestion against its quote. Only accepted items are used in the maths.")
+    if waiting:
+        st.markdown(f"**{len(waiting)} left to review**")
+    choice = st.segmented_control("Show", ["Suggested", "Accepted", "Rejected", "All"], default="Suggested",
+                                  key=f"show-{version}") or "All"
+    shown = [i for i in project.items if choice == "All" or i.status == choice.lower()]
+    if not shown:
+        if not project.items:
+            st.info("No requirements yet. Add a PDF, or load the sample.")
+        elif choice == "Suggested":
+            st.success("Everything is reviewed. Next: build a budget.")
         else:
-            key = f"new-{state.round}-{edit.next_number(project.budgets)}"
-            with st.form(key, border=False):
-                name = st.text_input("Name", placeholder="end-to-end response", key=f"{key}-name")
-                terms = st.multiselect("Parts to add up", accepted, format_func=lambda i: label(items[i]),
-                                       key=f"{key}-terms")
-                limit = st.selectbox("Limit", limits, None, format_func=lambda i: label(items[i]),
-                                     placeholder="Choose the limit", key=f"{key}-limit")
-                make = st.form_submit_button("Add budget", type="primary")
-            if make:
+            st.info(f"No {choice.lower()} items.")
+    pages = max(1, -(-len(shown) // PAGE_SIZE))
+    page = st.number_input(f"Page (of {pages})", 1, pages) if pages > 1 else 1
+    for item in shown[(page - 1) * PAGE_SIZE: page * PAGE_SIZE]:
+        with st.container(border=True), st.form(f"item-{version}-{item.id}", border=False):
+            st.markdown(f"**{item.id}** · {item.status} · {origin(item)}")
+            if item.quote:
+                st.text(f"\u201c{item.quote}\u201d")
+            a, b, c, d = st.columns([3, 2, 1, 1])
+            name = a.text_input("Name", item.name)
+            op = b.selectbox("Rule", OPS, OPS.index(item.op), format_func=RULES.get)
+            value = c.text_input("Number", item.value)
+            unit = d.text_input("Unit", item.unit)
+            if (item.value, item.unit) != (item.original_value, item.original_unit):
+                st.caption(f"First written as: {item.original_value} {item.original_unit}")
+            yes, no, _ = st.columns([1, 1, 4])
+            accept = yes.form_submit_button("Save" if item.status == "accepted" else "Accept", type="primary",
+                                            width="stretch")
+            reject = no.form_submit_button("Reject", disabled=item.status == "rejected", width="stretch")
+            if accept or reject:
+                try:
+                    changed = (ops.revise(item, name, op, value, unit, "accepted") if accept
+                               else item.model_copy(update={"status": "rejected"}))
+                except ValueError as error:
+                    st.error(ops.explain(error))
+                else:
+                    ops.replace_item(project, changed)
+                    done(f"{item.id} {changed.status}")
+
+# ---------- budgets ----------
+with budget_tab:
+    st.header("Budgets")
+    st.write("A budget adds up its parts and checks the total against a limit. One part makes a single limit check.")
+    limits = [i.id for i in accepted if i.kind == "limit"]
+    if not limits or len(accepted) < 2:
+        st.info("Accept at least two items first. One of them must be a limit, such as \u201cat most 20 ms\u201d.")
+    else:
+        with st.expander("New budget", expanded=not project.budgets), st.form(f"budget-{version}-{len(project.budgets)}"):
+            name = st.text_input("Name", placeholder="end-to-end response")
+            terms = st.multiselect("Parts to add up", [i.id for i in accepted], format_func=label)
+            limit = st.selectbox("Limit", limits, index=None, format_func=label, placeholder="Choose the limit")
+            if st.form_submit_button("Create budget", type="primary"):
                 if not name.strip() or not terms or not limit:
-                    st.error("Enter a name, at least one part and a limit.")
+                    st.error("Give it a name, at least one part and a limit.")
                 elif limit in terms:
                     st.error("The limit cannot also be one of the parts.")
                 else:
-                    project.budgets = [*project.budgets, Budget(
-                        id=f"BUD-{edit.next_number(project.budgets):03d}", name=" ".join(name.split()),
-                        terms=terms, limit=limit)]
-                    finish("Budget added. Check it below, then confirm it.")
-    with st.expander("Import budgets from CSV", icon=":material/table:"):
-        st.caption("Columns: budget, role, name, op, value, unit. Role is `term` or `limit`.")
-        csv_file = st.file_uploader("CSV file", type="csv", key=f"csv-{state.round}-{len(project.budgets)}")
-        if csv_file and st.button("Import", type="primary"):
-            try:
-                new_items, new_budgets = import_budgets(csv_file.getvalue(), edit.next_number(project.items),
-                                                        edit.next_number(project.budgets))
-            except ValueError as error:
-                st.error(str(error))
+                    number = ops.next_number(project.budgets)
+                    project.budgets = [*project.budgets, Budget(id=f"BUD-{number:03d}", name=name.strip(),
+                                                                terms=terms, limit=limit)]
+                    done("Budget created. Check the formula, then confirm it.")
+    for change in evaluate(project):
+        budget = next(b for b in project.budgets if b.id == change.before.budget_id)
+        with st.container(border=True):
+            st.subheader(budget.name)
+            st.code(formula(budget), language=None, wrap_lines=True)
+            if not budget.confirmed:
+                st.write("Is this formula right?")
+                if st.button("Confirm budget", key=f"confirm-{version}-{budget.id}", type="primary"):
+                    project.budgets = [b.model_copy(update={"confirmed": True}) if b.id == budget.id else b
+                                       for b in project.budgets]
+                    done("Budget confirmed")
             else:
-                project.items = [*project.items, *new_items]
-                project.budgets = [*project.budgets, *new_budgets]
-                finish(f"Imported {len(new_items)} requirements and {len(new_budgets)} budgets. "
-                       "Accept the requirements, then confirm each budget.")
-    for budget, change in zip(project.budgets, changes):
-        budget_card(budget, change.before)
+                show_result(change.before)
+            with st.expander("Edit or delete"):
+                known = list(dict.fromkeys([*budget.terms, *(i.id for i in accepted)]))
+                known_limits = list(dict.fromkeys([budget.limit, *limits]))
+                terms = st.multiselect("Parts", known, budget.terms, format_func=label,
+                                       key=f"terms-{version}-{budget.id}")
+                limit = st.selectbox("Limit", known_limits, format_func=label, key=f"limit-{version}-{budget.id}")
+                st.caption("Changing the parts or the limit means you confirm the budget again.")
+                a, b, _ = st.columns([1, 1, 4])
+                if a.button("Save changes", key=f"save-{version}-{budget.id}", width="stretch"):
+                    if not terms or limit in terms:
+                        st.error("Choose at least one part. The limit cannot also be a part.")
+                    else:
+                        edited = edit_budget(budget, terms=terms, limit=limit)
+                        project.budgets = [edited if x.id == budget.id else x for x in project.budgets]
+                        done("Budget saved")
+                if b.button("Delete", key=f"delete-{version}-{budget.id}", width="stretch"):
+                    project.budgets = [x for x in project.budgets if x.id != budget.id]
+                    done("Budget deleted")
 
-# ---------- 3. what-if ----------
-
-
-def sources(budget):
-    for item_id in [*budget.terms, budget.limit]:
-        item = items.get(item_id)
-        if item:
-            quote = f": “{plain(item.quote)}”" if item.quote else ""
-            st.markdown(f"- **{plain(item.name)}** ({item.id}), {plain(source(item))}{quote}")
-
-
+# ---------- what-if ----------
 with what_if_tab:
-    used = [i for i in dict.fromkeys(i for b in project.budgets if b.confirmed for i in [*b.terms, b.limit])
-            if i in items and items[i].status == "accepted"]
+    st.header("What if?")
+    st.write("Try a new number and see what breaks. Your saved values do not change.")
+    used = list(dict.fromkeys(i for b in project.budgets for i in [*b.terms, b.limit] if i in items))
     if not used:
-        st.info("Confirm a budget first, or load the sample from the sidebar.")
+        st.info("Create and confirm a budget first, or load the sample.")
     else:
-        st.caption("Try a different number. Your saved values never change here.")
-        picked = st.selectbox("Requirement", used, format_func=lambda i: label(items[i]), key=f"pick-{state.round}")
-        with st.form(f"try-{state.round}-{picked}", border=False):
-            a, b, c = st.columns([2, 2, 1.5], vertical_alignment="bottom")
-            value = a.text_input("New value", placeholder=items[picked].value, key=f"value-{state.round}-{picked}")
-            unit = b.text_input("Unit", items[picked].unit, key=f"unit-{state.round}-{picked}")
-            check = c.form_submit_button("See what breaks", type="primary", width="stretch")
-        if check:
-            try:
-                new = edit.what_if(items[picked], value, unit)
-            except ValueError as error:
-                st.error(str(error))
-            else:
-                project.what_if = [*(w for w in project.what_if if w.req_id != picked), new]
-                finish()
-
-        for change in project.what_if:
-            item = items[change.req_id]
-            text, undo = st.columns([5, 1], vertical_alignment="center")
-            text.markdown(f"**{plain(item.name)}**: {plain(item.value)} {plain(item.unit)} → "
-                          f"**{plain(change.new_value)} {plain(change.unit)}**")
-            if undo.button("Undo", key=f"undo-{state.round}-{change.req_id}", width="stretch"):
-                project.what_if = [w for w in project.what_if if w.req_id != change.req_id]
-                finish()
-
-        confirmed = [(b, c) for b, c in zip(project.budgets, changes) if b.confirmed]
-        broken = [b.name for b, c in confirmed if c.newly_broken]
+        with st.container(border=True):
+            a, b, c, d = st.columns([4, 1, 1, 1], vertical_alignment="bottom")
+            target = a.selectbox("Change", used, format_func=label, key=f"target-{version}")
+            current = next((w for w in project.what_if if w.req_id == target), None)
+            value = b.text_input("New number", current.new_value if current else items[target].value,
+                                 key=f"new-{version}-{target}")
+            unit = c.text_input("Unit", current.unit if current else items[target].unit,
+                                key=f"unit-{version}-{target}")
+            if d.button("Try it", type="primary", width="stretch"):
+                try:
+                    ops.set_what_if(project, target, value, unit)
+                    st.rerun()
+                except ValueError as error:
+                    st.error(ops.explain(error))
+            for w in project.what_if:
+                a, b = st.columns([6, 1], vertical_alignment="center")
+                a.markdown(f"**{items[w.req_id].name}:** {items[w.req_id].value} {items[w.req_id].unit} "
+                           f"\u2192 **{w.new_value} {w.unit}**")
+                if b.button("Undo", key=f"undo-{version}-{w.req_id}", width="stretch"):
+                    project.what_if = [x for x in project.what_if if x.req_id != w.req_id]
+                    st.rerun()
+        changes = evaluate(project)
+        newly = [c for c in changes if c.newly_broken]
         if project.what_if:
-            if broken:
-                st.error(f"This change breaks {len(broken)} of {len(confirmed)} budgets: "
-                         f"**{plain(', '.join(broken))}**", icon=":material/error:")
-            else:
-                st.success("This change does not break any budget that was OK.", icon=":material/check_circle:")
-
-        st.subheader("What depends on what", anchor=False)
-        st.graphviz_chart(to_dot(project), width="stretch")
-        st.caption("Red: broken. Blue: changed by you.")
-
-        # Budgets touched by the change come first.
-        for budget, change in sorted(confirmed, key=lambda pair: not pair[1].after.changed):
+            st.subheader(f"{len(newly)} budget{'' if len(newly) == 1 else 's'} would newly break" if newly
+                         else "Nothing new breaks")
+        # Affected budgets first, broken ones at the top.
+        for change in sorted(changes, key=lambda c: (not c.newly_broken, not c.after.changed)):
+            budget = next(b for b in project.budgets if b.id == change.after.budget_id)
             with st.container(border=True):
-                st.markdown(f"**{plain(budget.name)}**")
-                if change.after.changed:
-                    left, right = st.columns(2)
-                    with left:
-                        st.caption("Before")
-                        show_result(change.before)
-                    with right:
-                        st.caption("After")
-                        show_result(change.after)
-                else:
-                    show_result(change.after)
+                st.markdown(f"#### {budget.name}")
+                show_result(change.after)
+                if change.after.changed or project.what_if and change.before != change.after:
+                    st.caption(f"Before the change: {change.before.message}")
                 with st.expander("Sources"):
-                    sources(budget)
+                    for i in [*budget.terms, budget.limit]:
+                        if i in items:
+                            st.markdown(f"**{label(i)}**, {origin(items[i])}")
+                            if items[i].quote:
+                                st.text(f"\u201c{items[i].quote}\u201d")
+        st.subheader("Dependency graph")
+        st.caption("Requirement \u2192 budget \u2192 limit. Red means broken. A thick border means you changed it.")
+        st.graphviz_chart(dependency_graph(project), width="stretch")
+
+# ---------- report ----------
+with report_tab:
+    st.header("Report")
+    if not project.budgets:
+        st.info("Create a budget first, or load the sample.")
+    else:
+        text = project_report(project)
+        st.download_button("Download report", text, "reqbreak-report.md", "text/markdown", type="primary")
+        with st.container(border=True):
+            st.markdown(text)

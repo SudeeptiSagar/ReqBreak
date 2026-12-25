@@ -1,0 +1,85 @@
+"""Changes a person makes to a project. Plain functions, so the app stays thin."""
+import re
+
+from pydantic import ValidationError
+
+from .engine import evaluate
+from .extract.normalize import standard_unit
+from .schema import Project, Requirement, WhatIf, number_text
+
+
+def next_number(rows):
+    """Next free number for REQ-001 or BUD-001 style ids."""
+    used = [int(m[1]) for r in rows if (m := re.search(r"-(\d+)$", r.id))]
+    return max(used, default=0) + 1
+
+
+def _kind(op):
+    return "value" if op == "==" else "limit"
+
+
+def _named(name):
+    if not name.strip():
+        raise ValueError("Give it a name.")
+    return name.strip()
+
+
+def manual_item(project, name, op, value, unit):
+    """A typed item. It starts accepted, because a person wrote it."""
+    return Requirement(id=f"REQ-{next_number(project.items):03d}", name=_named(name), kind=_kind(op), op=op,
+                       value=number_text(value), unit=standard_unit(unit), source="manual",
+                       original_value=value.strip(), original_unit=unit.strip(), status="accepted")
+
+
+def revise(item, name, op, value, unit, status):
+    """Edited copy of an item. The original value, unit and quote never change."""
+    return Requirement(**{**item.model_dump(), "name": _named(name), "kind": _kind(op), "op": op,
+                          "value": number_text(value), "unit": standard_unit(unit), "status": status})
+
+
+def replace_item(project, item):
+    project.items = [item if i.id == item.id else i for i in project.items]
+
+
+def add_new_items(project, items):
+    """Add items, skipping ones already found in the same place. Returns how many were added."""
+    def key(i):
+        return i.doc, i.page, i.quote, i.original_value, i.original_unit, i.op
+    known = {key(i) for i in project.items if i.source == "pdf"}
+    number, fresh = next_number(project.items), []
+    for item in items:
+        if key(item) not in known:
+            fresh.append(item.model_copy(update={"id": f"REQ-{number + len(fresh):03d}"}))
+    project.items = [*project.items, *fresh]
+    return len(fresh)
+
+
+def set_what_if(project, req_id, value, unit):
+    """Add or replace the what-if change for one item. The saved value stays as it is."""
+    change = WhatIf(req_id=req_id, new_value=value, unit=standard_unit(unit))
+    project.what_if = [*(w for w in project.what_if if w.req_id != req_id), change]
+
+
+def save_text(project):
+    return project.model_dump_json(indent=2)
+
+
+def open_text(data):
+    """Read a saved project. Raises ValueError with a message that is safe to show."""
+    try:
+        project = Project.model_validate_json(data)
+        evaluate(project)
+    except ValidationError as error:
+        first = error.errors()[0]
+        where = " > ".join(str(p) for p in first["loc"]) or "file"
+        raise ValueError(f"This is not a valid ReqBreak project ({where}: {first['msg']}).") from None
+    except ValueError as error:
+        raise ValueError(f"This project cannot be opened: {error}.") from None
+    return project
+
+
+def explain(error):
+    """Short text for a ValueError, including pydantic's long ones."""
+    if isinstance(error, ValidationError):
+        return error.errors()[0]["msg"].removeprefix("Value error, ")
+    return str(error)
